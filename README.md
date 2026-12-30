@@ -7,8 +7,7 @@ lance, appuie sur la manette, voit l'image, mesure la vitesse, ferme le jeu et l
 launch, play controller input, see the picture, measure the frame rate, quit and fetch the log. Also a command-line tool. Two C
 files are linked into a *test build* of the game; nothing is installed in the console's system. Documentation is in French.
 
-> **Pas pour n'importe quel jeu** : seulement ceux que l'on compile soi-même avec xSDK. La version 1,
-> [xpilot360](https://github.com/Dh0mp5eur/xpilot360), un greffon DashLaunch, marchait aussi avec les jeux du commerce mais a figé la console quatre fois, cause inconnue. Elle est abandonnée.
+> **Pas pour n'importe quel jeu** : seulement ceux que l'on compile soi-même avec xSDK.
 
 ## Serveur MCP
 
@@ -79,7 +78,7 @@ et Pillow. Pour les tests : `qemu-ppc` et `powerpc-linux-gnu-gcc`.
 Essayé le 31/12/2026 sur une console (Jasper, noyau 17559) avec un jeu (Driver), par le serveur MCP : un scénario entier, puis
 une séance (lancement, appuis, capture, mesure, fermeture avec journal). Retour au tableau de bord Omni360, aucun plantage.
 
-Pas encore essayé sur console : le programme PC lancé à la main, Aurora comme point de départ avec la version 2, l'effet des
+Pas encore essayé sur console : le programme PC lancé à la main, Aurora comme point de départ, l'effet des
 gâchettes en jeu, et l'arrêt sur silence pendant un essai (vu seulement avec une console injoignable avant le lancement).
 
 ## Sources et licence
