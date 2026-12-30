@@ -1,0 +1,11 @@
+# Un jeu a essayer. Les chemins partent du dossier de ce fichier ; resultats/ et envois.json s'y creent.
+folder = '\Device\Harddisk0\Partition1\Jeux\MonJeu'     # deja installe, avec son default.xex
+name = "essai.xex"                                     # a cote ; jamais default.xex
+xex = "../build-essai/default.xex"
+elf = "../build-essai/default"                         # l'ELF de ce .xex-la
+backup = ["save"]                                      # copies sur le PC avant chaque lancement
+
+# Facultatif : ecrans a reconnaitre, par une zone qui n'y change jamais (gauche, haut, droite, bas)
+#[repere.menu]
+#image = "reperes/menu.png"
+#zone = [160, 72, 1120, 190]

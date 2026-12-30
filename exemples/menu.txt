@@ -1,0 +1,7 @@
+# Un ordre par ligne
+attendre 25
+capture depart
+appuyer start:120 rien:1500 a:120
+attendre 5
+capture menu
+mesurer 10

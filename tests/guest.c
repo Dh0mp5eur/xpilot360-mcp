@@ -1,0 +1,89 @@
+/* A fake game and a fake XBDM in one PowerPC program (qemu-ppc): guest <port> <polls a second, 0 flat out> <pad there>
+ * setmem writes byte by byte with a pause between bytes, as the console's does (worse, on purpose). */
+#include <arpa/inet.h>
+#include <errno.h>
+#include <pthread.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include "kernel_stub.h"
+uint32_t __wrap_XamInputGetState(uint32_t, uint32_t, INPUT_STATE *);
+static int s_rate, s_there;
+uint32_t __real_XamInputGetState(uint32_t u, uint32_t f, INPUT_STATE *s)
+{
+	(void)f; memset(s, 0, sizeof(*s));
+	if (u || !s_there) return 1167;
+	s->packet_number = 7; return 0;
+}
+/* Three front buffers. The "GPU" fills one only while its fence is waited for, or two frames later: every word is the
+ * frame's number, so a copy taken too early, or torn, holds more than one. */
+#define WORDS (1280 * 736)
+static uint32_t s_front[3][WORDS]; static uint32_t s_frame, s_filled;
+static void fill(uint32_t to) { for (; s_filled < to; s_filled++) for (int i = 0; i < WORDS; i++) s_front[s_filled % 3][i] = s_filled + 1; }
+NTSTATUS __wrap_xsdk_present_begin(uint32_t *, uint32_t); void __wrap_xsdk_present_end(void);
+NTSTATUS __real_xsdk_present_begin(uint32_t *a, uint32_t t) { (void)t; *a = 0x1000 + s_frame % 3; return 0; }
+void __real_xsdk_present_end(void) { s_frame++; }
+uint32_t xsdk_gpu_resolve_bytes(uint32_t w, uint32_t h) { return w * ((h + 31) & ~31u) * 4; }
+uint32_t xsdk_gpu_fence(void) { return s_frame; }
+NTSTATUS xsdk_gpu_wait(uint32_t f, uint32_t t) { (void)t; fill(f); return 0; }
+volatile uint32_t *xsdk_present_pixels(uint32_t a) { return s_front[a - 0x1000]; }
+int xsdk_launch(const char *path, const void *d, size_t n)
+{
+	(void)d; (void)n;
+	if (strstr(path, "absent")) { errno = ENOENT; return -1; }
+	printf("LANCE %s\n", path); fflush(stdout); _exit(0);
+}
+static void *game(void *p)
+{
+	INPUT_GAMEPAD last = {0}; uint32_t was = 99; (void)p;
+	for (;;)
+	{
+		INPUT_STATE s; uint32_t r = __wrap_XamInputGetState(0, 0, &s), o;
+		if (r != was || (!r && memcmp(&last, &s.gamepad, 12)))
+			printf("%s %04x %d %d %d %d %d %d\n", r ? "absente" : "pad", s.gamepad.buttons, s.gamepad.left_trigger, s.gamepad.right_trigger,
+				s.gamepad.thumb_lx, s.gamepad.thumb_ly, s.gamepad.thumb_rx, s.gamepad.thumb_ry), fflush(stdout);
+		if (!r && s.gamepad.buttons == 0x8020) _exit(0);	/* y + back quits this game */
+		was = r; last = s.gamepad;
+		o = __wrap_XamInputGetState(1, 0, &s);
+		if (o != 1167) printf("ERREUR joueur 2\n"), fflush(stdout);
+		if (s_rate)
+		{
+			uint32_t at;
+
+			__wrap_xsdk_present_begin(&at, 0); __wrap_xsdk_present_end();
+			if (s_frame > 2 && s_filled + 2 < s_frame) s_filled = s_frame - 2;	/* the "GPU" went on, unseen */
+			usleep(1000000 / s_rate);
+		}
+	}
+	return 0;
+}
+int main(int c, char **v)
+{
+	int l = socket(AF_INET, SOCK_STREAM, 0), one = 1; pthread_t t; char q[600];
+	struct sockaddr_in a = { .sin_family = AF_INET, .sin_port = htons(atoi(v[1])), .sin_addr.s_addr = htonl(INADDR_LOOPBACK) };
+	(void)c; s_rate = atoi(v[2]); s_there = atoi(v[3]);
+	setsockopt(l, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+	if (bind(l, (void *)&a, sizeof(a)) || listen(l, 4)) return 1;
+	pthread_create(&t, 0, game, 0);
+	for (;;)
+	{
+		FILE *f = fdopen(accept(l, 0, 0), "r+"); unsigned at, n; char h[300];
+		setvbuf(f, 0, _IONBF, 0); fputs("201- connected\r\n", f);
+		while (fgets(q, sizeof(q), f))
+		{
+			if (sscanf(q, "getmemex addr=0x%x length=0x%x", &at, &n) == 2)
+			{
+				fputs("203- binary response follows\r\n", f);
+				while (n) { unsigned k = n > 1024 ? 1024 : n; n -= k; fputc(k & 255, f); fputc(k >> 8 | (n ? 0 : 128), f); fwrite((void *)at, 1, k, f); at += k; }
+			}
+			else if (sscanf(q, "setmem addr=0x%x data=%299[0-9a-f]", &at, h) == 2)
+			{
+				for (n = 0; h[2 * n]; n++) { unsigned b; sscanf(h + 2 * n, "%2x", &b); *(volatile unsigned char *)(at + n) = b; usleep(300); }
+				fprintf(f, "200- set %u bytes\r\n", n);
+			}
+			else { fputs("200- bye\r\n", f); break; }
+		}
+		fclose(f);
+	}
+}
