@@ -10,6 +10,7 @@ VERSIONS = ("2024-11-05", "2025-03-26", "2025-06-18")
 KEYS = pad.__doc__.split("\n\n")[1].replace("\n", " ")
 INSTRUCTIONS = """Drives a test build of a game on the user's real Xbox 360.
 Usual order: xbox_status, xbox_launch, then xbox_press and xbox_screenshot, and finally xbox_close (always).
+To reach or check a screen named in the game's .toml, use xbox_until and xbox_verify.
 Tell the user before xbox_upload, xbox_launch or xbox_run_scenario: they may be using the console.
 A picture shows what the game computed, not the HDMI output or the sound: the user judges those two.
 A capture stops the game for about 0.2 s: take none during xbox_measure.
@@ -25,6 +26,8 @@ def _num(low, high, text):
 
 
 def tools(games):
+    marks = "; ".join(f"{g}: {', '.join(sorted(games[g]['landmark'])) or 'none'}" for g in sorted(games))
+    screen = dict(type="string", description="a landmark of the session's game. " + marks)
     game = dict(type="string", enum=sorted(games), description="the game (not needed if there is only one)")
     wait = _num(0, 60, "seconds to wait before the picture")
     text = lambda d: dict(type="string", description=d)
@@ -41,6 +44,13 @@ def tools(games):
                               image=dict(type="boolean", description="return the picture afterwards (yes by default)"))),
         dict(name="xbox_screenshot", description="Returns the game's current picture; the exact PNG is kept on the PC.",
              inputSchema=_obj(name=text("file name: letters, digits, - and _"), wait=wait), annotations=dict(readOnlyHint=True)),
+        dict(name="xbox_until", description="Presses until the game shows a known screen, then returns the picture. Looks before the first press; "
+             "a black screen is given a few seconds before pressing again. Only the [landmark.…] screens of the game's .toml: " + marks,
+             inputSchema=_obj(["screen", "buttons", "most"], screen=screen, buttons=text("one round of presses, for example a:120"),
+                              most=dict(type="integer", minimum=0, maximum=99, description="rounds of presses at most"))),
+        dict(name="xbox_verify", description="Says whether the game is showing a known screen, then returns the picture. "
+             "Only the [landmark.…] screens of the game's .toml: " + marks,
+             inputSchema=_obj(["screen"], screen=screen), annotations=dict(readOnlyHint=True)),
         dict(name="xbox_measure", description="Counts the game's frames per second, without slowing it down.",
              inputSchema=_obj(seconds=_num(1, 120, "duration, 10 by default")), annotations=dict(readOnlyHint=True)),
         dict(name="xbox_close", description="Closes the game cleanly, waits for the dashboard, returns the end of the log and the crashes noted.",
@@ -79,7 +89,17 @@ class Server:
             self.c.drop()
             time.sleep(wait)
         im, _ = s.capture(name)
+        return self.picture(im)
+
+    @staticmethod
+    def picture(im):
         return [dict(type="image", mimeType="image/jpeg", data=base64.b64encode(image.jpeg(im)).decode())]
+
+    def judged(self, s):
+        """the very picture the last comparison was made on: no second capture"""
+        im, path = s.seen
+        s.note(path)
+        return self.picture(im)
 
     def xbox_status(self, resume=False):
         if self.silent and not resume:
@@ -126,6 +146,24 @@ class Server:
 
     def xbox_screenshot(self, name="view", wait=0):
         return self.shown(name, wait)
+
+    def xbox_until(self, screen, buttons, most):
+        steps, s = pad.parse(buttons), self.live()
+        s.mark(screen)
+        s.seen = None
+        try:
+            s.until(screen, most, steps)
+        except Refused as e:
+            if s.seen:                      # shows where the game ended up
+                e.content = self.judged(s)
+            raise
+        return self.judged(s)
+
+    def xbox_verify(self, screen):
+        s = self.live()
+        why = s.mismatch(screen)            # "no" is an answer, not an error
+        self.c.say(why or f"screen {screen} recognised")
+        return self.judged(s)
 
     def xbox_measure(self, seconds=10):
         self.live().measure(seconds)
@@ -180,7 +218,7 @@ class Server:
                 raise Refused(self.silent)
             content = getattr(self, name)(**arguments)
         except Refused as e:
-            failed = True
+            failed, content = True, getattr(e, "content", [])
             self.said.append(f"REFUSED: {e}")
         except (FileNotFoundError, FileExistsError, PermissionError, IsADirectoryError, NotADirectoryError) as e:
             failed = True                   # a file on the PC: the console has nothing to do with it
@@ -202,7 +240,7 @@ class Server:
 
     @staticmethod
     def valid(schema, arguments):
-        kinds = dict(string=str, boolean=bool, number=(int, float))
+        kinds = dict(string=str, boolean=bool, number=(int, float), integer=int)
         if not isinstance(arguments, dict):
             raise Refused("unexpected arguments")
         if missing := [k for k in schema["required"] if k not in arguments]:
@@ -211,9 +249,9 @@ class Server:
             p = schema["properties"].get(k)
             if not p:
                 raise Refused(f"unknown argument: {k}")
-            if not isinstance(v, kinds[p["type"]]) or (p["type"] == "number" and isinstance(v, bool)):
+            if not isinstance(v, kinds[p["type"]]) or (p["type"] != "boolean" and isinstance(v, bool)):
                 raise Refused(f"{k}: {p['type']} expected")
-            if p["type"] == "number" and not p["minimum"] <= v <= p["maximum"]:
+            if "minimum" in p and not p["minimum"] <= v <= p["maximum"]:
                 raise Refused(f"{k}: from {p['minimum']} to {p['maximum']}")
 
     # --- protocol: one JSON request per line
@@ -222,7 +260,7 @@ class Server:
         if method == "initialize":
             asked = p.get("protocolVersion")
             return dict(protocolVersion=asked if asked in VERSIONS else VERSIONS[-1], capabilities=dict(tools={}),
-                        serverInfo=dict(name="xpilot360-mcp", version="4.0.0"), instructions=INSTRUCTIONS)
+                        serverInfo=dict(name="xpilot360-mcp", version="4.1.0"), instructions=INSTRUCTIONS)
         if method == "ping":
             return {}
         if method == "tools/list":

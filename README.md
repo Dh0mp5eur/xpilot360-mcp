@@ -20,6 +20,8 @@ Git: it contains the console's address).
 | `xbox_upload` | sends the program and the data that have changed (`data` in the `.toml`), without launching; creates the game's folder if it is missing |
 | `xbox_press` | plays button presses, returns the picture |
 | `xbox_screenshot` | returns the picture |
+| `xbox_until` | presses until a known screen appears, returns the picture |
+| `xbox_verify` | says whether this is a known screen, returns the picture |
 | `xbox_measure` | frames per second |
 | `xbox_close` | closes the game, returns the log and the crashes |
 | `xbox_log` | copies the log to the PC at any time, even without a session; returns the end of it, or the lines that contain a given text |
@@ -27,12 +29,18 @@ Git: it contains the console's address).
 
 The assistant can only launch the games named in the configuration: it chooses no path, no file and no memory address.
 
+`xbox_until` and `xbox_verify` work during a session, and only with the screens declared as `[landmark.…]` in the game's `.toml`
+(their descriptions list them). They do what the `until` and `verify` scenario orders do; a screen that does not match is an
+answer for `xbox_verify`, and `xbox_until` returns the last picture when it gives up.
+
 Tool arguments:
 
 | Argument | Tools | Meaning |
 |---|---|---|
 | `game` | `xbox_launch`, `xbox_upload`, `xbox_log`, `xbox_run_scenario` | the game; not needed if there is only one |
-| `buttons` | `xbox_press` | the presses to play |
+| `buttons` | `xbox_press`, `xbox_until` | the presses to play (for `xbox_until`, one round of them) |
+| `screen` | `xbox_until`, `xbox_verify` | the name of a landmark |
+| `most` | `xbox_until` | rounds of presses at most, 0 to 99 |
 | `wait` | `xbox_press`, `xbox_screenshot` | seconds to wait before the picture |
 | `image` | `xbox_press` | return the picture afterwards (yes by default) |
 | `name` | `xbox_screenshot` | file name for the picture |
@@ -123,6 +131,8 @@ and `xbox_log` with a search, after closing. Back to the Omni360 dashboard, no c
 Not yet tried on a console: sending a game's data (`data` in the `.toml`), `xbox_log` while the game is running, the PC program
 run by hand, Aurora as the starting point, the effect of the triggers in game, and the stop on silence during a test (only seen
 with a console that was unreachable before the launch).
+
+Version 4.1.0 adds `xbox_until` and `xbox_verify`: tested only against the fake console, **not tried on a real console**.
 
 ## Coming from version 3
 

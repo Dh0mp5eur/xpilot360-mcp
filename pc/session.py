@@ -88,7 +88,7 @@ class Session:
         self.out = out or fresh(game)
         self.report = {"ok": False, "game": game.get("id"), "captures": []}
         self.launched = self.closed = False
-        self.looks = 0
+        self.looks, self.seen = 0, None
 
     def open(self, resume=False):
         """resume: pick up the test build if it is already running"""
@@ -214,28 +214,40 @@ class Session:
 
     def capture(self, name):
         im, path = self.picture(name)
-        self.report["captures"].append(path)
-        self.c.say("capture:", path)
+        self.note(path)
         return im, path
 
-    def look(self, screen):
-        mark = self.game["landmark"].get(screen) or self._no_mark(screen)
-        self.looks += 1
-        im, _ = self.picture(f"seen-{screen}-{self.looks}")
-        return image.distance(im, mark["image"], tuple(mark["zone"]))
+    def note(self, path):
+        self.report["captures"].append(path)
+        self.c.say("capture:", path)
 
-    @staticmethod
-    def _no_mark(screen):
-        raise Refused(f"unknown landmark: {screen}")
+    def mark(self, screen):
+        marks = self.game["landmark"]
+        if not marks:
+            raise Refused("no [landmark.…] in the game's .toml")
+        if screen not in marks:
+            raise Refused(f"unknown landmark: {screen} (known: {', '.join(sorted(marks))})")
+        return marks[screen]
+
+    def look(self, screen):
+        """takes a picture, kept in self.seen, and compares it with the landmark"""
+        mark = self.mark(screen)
+        self.looks += 1
+        self.seen = self.picture(f"seen-{screen}-{self.looks}")
+        return image.distance(self.seen[0], mark["image"], tuple(mark["zone"]))
+
+    def mismatch(self, screen):
+        """why this is not the screen; nothing if it is"""
+        d = self.look(screen)[0]
+        return f"this is not the screen {screen} (difference {d:.0f})" if d > NEAR else None
 
     def until(self, screen, most, steps):
         n = until(lambda: self.look(screen), lambda: self.press(steps), most)
         self.c.say("screen", screen, "reached, presses made:", n)
 
     def verify(self, screen):
-        d = self.look(screen)[0]
-        if d > NEAR:
-            raise Refused(f"this is not the screen {screen} (difference {d:.0f})")
+        if why := self.mismatch(screen):
+            raise Refused(why)
         self.c.say("screen", screen, "recognised")
 
     def measure(self, seconds):

@@ -20,12 +20,21 @@ Une fois le jeu préparé (partie suivante), copier `examples/mcp.json` en `.mcp
 | `xbox_upload` | envoie le programme et les données qui ont changé (`data` du `.toml`), sans lancer ; crée le dossier du jeu s'il manque |
 | `xbox_press` | joue des appuis, rend l'image |
 | `xbox_screenshot` | rend l'image |
+| `xbox_until` | appuie jusqu'à voir un écran connu, rend l'image |
+| `xbox_verify` | dit si c'est bien un écran connu, rend l'image |
 | `xbox_measure` | images par seconde |
 | `xbox_close` | ferme le jeu, rend le journal et les plantages |
 | `xbox_log` | copie le journal sur le PC à tout moment, même sans séance ; rend la fin, ou les lignes qui contiennent un texte |
 | `xbox_run_scenario` | un essai entier, répétable |
 
 L'assistant ne peut lancer que les jeux nommés dans le réglage : il ne choisit ni chemin, ni fichier, ni adresse mémoire.
+
+`xbox_until` et `xbox_verify` servent pendant une séance, et seulement avec les écrans déclarés en `[landmark.…]` dans le `.toml`
+du jeu (leur description les liste). Ils font comme les ordres `until` et `verify` des scénarios ; pour `xbox_verify`, un écran
+différent est une réponse et non une erreur, et `xbox_until` rend la dernière image quand il abandonne.
+
+Arguments : `screen` est le nom du repère ; `xbox_until` demande aussi `buttons` (une série d'appuis, par exemple `a:120`) et
+`most` (nombre maximal de séries, de 0 à 99).
 
 ## Ajouter à un portage
 
@@ -105,6 +114,8 @@ et `xbox_log` avec une recherche, après la fermeture. Retour au tableau de bord
 Pas encore essayé sur console : l'envoi des données d'un jeu (`data` dans le `.toml`), `xbox_log` pendant que le jeu tourne, le
 programme PC lancé à la main, Aurora comme point de départ, l'effet des gâchettes en jeu, et l'arrêt sur silence pendant un essai
 (vu seulement avec une console injoignable avant le lancement).
+
+La version 4.1.0 ajoute `xbox_until` et `xbox_verify` : essayés seulement avec la fausse console, **pas sur la vraie console**.
 
 ## Venir de la version 3
 

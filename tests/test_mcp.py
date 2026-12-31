@@ -35,7 +35,7 @@ def t_protocol(port):
     c.p.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n')          # never answered
     assert c.ask("ping")["result"] == {} and c.ask("nope")["error"]["code"] == -32601 and c.raw("not json")["error"]["code"] == -32700
     names = {t["name"]: t for t in c.ask("tools/list")["result"]["tools"]}
-    assert len(names) == 9 and names["xbox_launch"]["inputSchema"]["properties"]["game"]["enum"] == ["game", "other"], names
+    assert len(names) == 11 and names["xbox_launch"]["inputSchema"]["properties"]["game"]["enum"] == ["game", "other"], names
     for name, a, why in (("xbox_launch", {}, "say which game"), ("xbox_launch", dict(game="/etc"), "say which game"), ("xbox_press", {}, "missing"),
                          ("xbox_press", dict(buttons="dance:5"), "unknown button"), ("xbox_press", dict(buttons="a:5"), "no session"),
                          ("xbox_screenshot", dict(name=5), "expected"), ("xbox_measure", dict(seconds=9999), "from 1 to"), ("xbox_status", dict(x=1), "unknown argument"), ("rm", {}, "unknown tool")):
@@ -135,6 +135,43 @@ def t_scenario(port):
     ok, text, _ = c.tool("xbox_run_scenario", scenario="capture one\npress a:100"); assert ok and "PASSED" in text and k.title == OMNI, text
     ok, text, _ = c.tool("xbox_run_scenario", scenario="verify menu"); assert not ok and "unknown landmark" in text and len(k.boots) == 1, text
     c.end(); k.end()
+
+def t_screens(port):
+    k, c = Fake(port), Client(port); c.end(); tmp = c.tmp
+    Image.new("RGB", (1280, 720), "black").save(tmp + "/black.png"); Image.new("RGB", (1280, 720), "white").save(tmp + "/white.png")
+    with open(tmp + "/game.toml", "a") as f:               # the fake game's first screens are all but black
+        for name in ("black", "white"): f.write(f'[landmark.{name}]\nimage = "{name}.png"\nzone = [0, 0, 1280, 720]\n')
+    c = Client(port, at=tmp)
+    names = {t["name"]: t for t in c.ask("tools/list")["result"]["tools"]}
+    assert all("game: black, white" in names[t]["description"] for t in ("xbox_until", "xbox_verify")), names
+    until = dict(screen="black", buttons="a:50", most=2)
+    for name, a in (("xbox_until", until), ("xbox_verify", dict(screen="black"))):
+        ok, text, im = c.tool(name, **a); assert not ok and "no session" in text and not im, text
+    assert not k.boots and c.tool("xbox_launch")[0]
+    for name, a, why in (("xbox_verify", dict(screen="menu"), "unknown landmark: menu (known: black, white)"), ("xbox_verify", dict(screen="../black"), "unknown landmark"),
+                         ("xbox_until", dict(until, screen="menu"), "unknown landmark"), ("xbox_until", dict(until, most=1.5), "integer expected"),
+                         ("xbox_until", dict(until, most=True), "integer expected"), ("xbox_until", dict(until, most=100), "from 0 to 99"),
+                         ("xbox_until", dict(until, buttons="dance:5"), "unknown button"), ("xbox_until", dict(screen="black", most=1), "missing buttons")):
+        ok, text, im = c.tool(name, **a); assert not ok and why in text and not im, (name, a, text)
+    ok, text, im = c.tool("xbox_until", **until); assert ok and "reached, presses made: 0" in text and im[0].size == (1280, 720), text
+    assert "/seen-black-1.png" in text and "press: controller" not in text, text
+    ok, text, im = c.tool("xbox_verify", screen="black"); assert ok and "screen black recognised" in text and im, text
+    ok, text, im = c.tool("xbox_verify", screen="white"); assert ok and "this is not the screen white" in text and im, text
+    ok, text, im = c.tool("xbox_until", screen="white", buttons="a:50", most=1)
+    assert not ok and "never seen, presses made: 1" in text and text.count("press: controller") == 1 and im, text
+    k.l.close()
+    ok, text, im = c.tool("xbox_until", **until)
+    if ok: ok, text, im = c.tool("xbox_until", **until)    # the accept() already waiting took one more
+    assert not ok and "SILENCE" in text and not im, text
+    ok, text, _ = c.tool("xbox_verify", screen="black"); assert not ok and "no longer answers" in text, text
+    c.end(); k.end()
+
+def t_no_landmark(port):
+    k, c = Fake(port), Client(port)
+    assert "game: none" in str(c.ask("tools/list")) and c.tool("xbox_launch")[0]
+    for name, a in (("xbox_verify", {}), ("xbox_until", dict(buttons="a:50", most=1))):
+        ok, text, im = c.tool(name, screen="menu", **a); assert not ok and "no [landmark" in text and not im, text
+    assert c.tool("xbox_close")[0]; c.end(); k.end()
 
 def t_locked(port):
     k, c = Fake(port), Client(port); import fcntl

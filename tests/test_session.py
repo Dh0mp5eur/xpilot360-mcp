@@ -1,5 +1,5 @@
 """test_session.py <folder with guest>: whole tests on the fake console."""
-import os, shutil, sys, tempfile, time
+import os, sys, tempfile, time
 from concurrent.futures import ThreadPoolExecutor
 from fake_console import AURORA, D, Fake, GUEST, OMNI, XEX
 import console, image, session, xbdm
@@ -131,6 +131,4 @@ def run(i):
 with ThreadPoolExecutor(4) as ex: res = list(ex.map(run, range(len(tests))))
 tests.append(("t_mute", t_mute)); res.append(run(len(tests) - 1))
 for (k, _), e in zip(tests, res): print("OK   " if not e else "FAIL ", k, e or "")
-for d in os.listdir(sys.argv[1]):
-    if d.startswith("tmp"): shutil.rmtree(os.path.join(sys.argv[1], d))
 sys.exit(any(res))
