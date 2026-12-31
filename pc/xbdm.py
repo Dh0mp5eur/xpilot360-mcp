@@ -1,5 +1,5 @@
 """XBDM (port 730) : une connexion a la fois, aucun nouvel essai, arret au premier silence."""
-import socket, struct
+import hashlib, socket, struct
 
 
 class Refused(Exception):
@@ -71,12 +71,35 @@ class Xbdm:
                 raise Refused("ecriture incomplete : " + r)
 
     def getfile(self, path, most=64 << 20):
-        self.ask(f'getfile name="{path}"', "203")
-        n = struct.unpack("<I", self.exactly(4))[0]
+        n = self._start(path)
         if n > most:
             self.cut()                      # le reste arriverait quand meme
             raise Refused(f"{path} : {n} octets, taille inattendue")
         return self.exactly(n)
+
+    def _start(self, path):
+        self.ask(f'getfile name="{path}"', "203")
+        return struct.unpack("<I", self.exactly(4))[0]
+
+    def digest(self, path):
+        """empreinte d'un fichier de la console, de n'importe quelle taille"""
+        left, h = self._start(path), hashlib.sha256()
+        while left:
+            part = self.exactly(min(left, 65536))
+            h.update(part)
+            left -= len(part)
+        return h.hexdigest()
+
+    def sendfrom(self, path, f, size):
+        self.ask(f'sendfile name="{path}" length=0x{size:X}', "204")
+        while size:
+            part = f.read(min(size, 65536))
+            if not part:
+                self.cut()                  # la console attend le reste
+                raise Refused(f"{path} : le fichier a change sur le PC pendant l'envoi")
+            self.s.sendall(part)
+            size -= len(part)
+        self.expect(self.line(), "200")
 
     def sendfile(self, path, data):
         self.ask(f'sendfile name="{path}" length=0x{len(data):X}', "204")

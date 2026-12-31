@@ -7,11 +7,11 @@ XPILOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../pc/xpilot.
 
 
 class Client:
-    def __init__(self, port, two=False):
-        self.tmp = tempfile.mkdtemp(dir=sys.argv[1]); open(self.tmp + "/t.xex", "wb").write(XEX); self.n = 0; tomls = []
+    def __init__(self, port, two=False, at=None):
+        self.tmp = at or tempfile.mkdtemp(dir=sys.argv[1]); open(self.tmp + "/t.xex", "wb").write(XEX); self.n = 0; tomls = []
         for name in ("jeu", "autre")[:1 + two]:
             tomls.append(f"{self.tmp}/{name}.toml")
-            open(tomls[-1], "w").write(f"folder = '{D}'\nname = \"essai.xex\"\nxex = \"t.xex\"\nelf = \"{GUEST}\"\nbackup = [\"config.dat\", \"saves\"]\n")
+            if not at: open(tomls[-1], "w").write(f"folder = '{D}'\nname = \"essai.xex\"\nxex = \"t.xex\"\nelf = \"{GUEST}\"\nbackup = [\"config.dat\", \"saves\"]\n")
         self.p = subprocess.Popen([sys.executable, XPILOT, "mcp", *tomls], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
                                   env=dict(os.environ, XBOX_HOST="127.0.0.1", XBOX_PORT=str(port), XPILOT_PAUSE=".1", TMPDIR=self.tmp))
 
@@ -35,7 +35,7 @@ def t_protocol(port):
     c.p.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n')          # never answered
     assert c.ask("ping")["result"] == {} and c.ask("zut")["error"]["code"] == -32601 and c.raw("pas du json")["error"]["code"] == -32700
     names = {t["name"]: t for t in c.ask("tools/list")["result"]["tools"]}
-    assert len(names) == 8 and names["xbox_lancer"]["inputSchema"]["properties"]["jeu"]["enum"] == ["autre", "jeu"], names
+    assert len(names) == 9 and names["xbox_lancer"]["inputSchema"]["properties"]["jeu"]["enum"] == ["autre", "jeu"], names
     for name, a, why in (("xbox_lancer", {}, "jeu a preciser"), ("xbox_lancer", dict(jeu="/etc"), "jeu a preciser"), ("xbox_appuyer", {}, "il manque"),
                          ("xbox_appuyer", dict(touches="danse:5"), "touche inconnue"), ("xbox_appuyer", dict(touches="a:5"), "aucune seance"),
                          ("xbox_capture", dict(nom=5), "attendu"), ("xbox_mesurer", dict(secondes=9999), "de 1 a"), ("xbox_etat", dict(x=1), "argument inconnu"), ("rm", {}, "outil inconnu")):
@@ -77,6 +77,37 @@ def t_log(port):
     assert not k.boots and not k.sent and c.tool("xbox_lancer")[0]
     ok, text, _ = c.tool("xbox_log"); assert ok and "started" in text and "-log/" not in text, text                # in the session's own folder
     ok, text, _ = c.tool("xbox_fermer"); assert ok and "exit: status 0" in text, text
+    c.end(); k.end()
+
+def t_upload(port):
+    k, c = Fake(port), Client(port); c.end(); d = c.tmp + "/data"; os.makedirs(d + "/a/b"); big = bytes(range(256)) * 1000
+    def put(name, data): open(f"{d}/{name}", "wb").write(data)
+    def up(good, *whys):
+        n = len(k.sent); ok, text, _ = c.tool("xbox_upload"); assert ok == good and all(w in text for w in whys), text
+        return [p[len(D) + 1:] for p in k.sent[n:]]
+    with open(c.tmp + "/jeu.toml", "a") as f: f.write('data = "data"\n')
+    tmp = c.tmp; c = Client(port, at=tmp)
+    put("a/b/big.bin", big); put("one.txt", b"one"); put("default.xex", b"no"); k.files[D + "\\Same.txt"] = b"same"; put("Same.txt", b"same"); put("a/empty", b"")
+    assert sorted(up(True, "3 fichiers envoyes", "1 deja la", "ignore : default.xex")) == ["a\\b\\big.bin", "a\\empty", "essai.xex", "one.txt"]
+    assert k.files[D + "\\a\\b\\big.bin"] == big and k.dirs == [D + "\\a", D + "\\a\\b"], k.dirs
+    assert k.files[D + "\\default.xex"] == b"original" and not k.boots
+    assert up(True, "0 fichiers envoyes") == []
+    put("one.txt", b"two"); assert up(True, "1 fichiers envoyes") == ["one.txt"] and k.files[D + "\\one.txt"] == b"two"
+    put("one.txt", b"new"); k.files[D + "\\one.txt"] = b"hisown"; put("more", b"xyzxyz"); assert up(False, "pas remplaces", "one.txt") == [] and k.files[D + "\\one.txt"] == b"hisown"
+    k.files[D + "\\one.txt"] = b"his"; assert up(False, "pas remplaces") == []                                       # same size, other bytes
+    k.files[D + "\\one.txt"] = b"two"; put("Same.txt", b"diff"); assert up(False, "Same.txt") == []                 # never ours, even once seen the same
+    put("Same.txt", b"same"); put("config.dat", b"z"); assert up(False, "sauvegardes") == []; os.remove(d + "/config.dat")
+    os.symlink("/etc/passwd", d + "/link"); assert up(False, "ordinaire") == []; os.remove(d + "/link")
+    put("ONE.txt", b"z"); assert up(False, "confond") == []; os.remove(d + "/ONE.txt")
+    k.cut = D + "\\more"; up(False, "SILENCE"); assert k.files[D + "\\more"] == b"xyz"
+    assert c.tool("xbox_etat", reprendre=True)[0]; assert "more" in up(True) and k.files[D + "\\more"] == b"xyzxyz" and k.files[D + "\\one.txt"] == b"new"
+    os.rename(tmp + "/t.xex", tmp + "/u.xex"); assert up(False, "ERREUR SUR LE PC") == []; os.rename(tmp + "/u.xex", tmp + "/t.xex"); assert c.tool("xbox_etat")[0]
+    env = dict(os.environ, XBOX_HOST="127.0.0.1", XBOX_PORT=str(port), XPILOT_PAUSE=".1", TMPDIR=tmp)
+    def line(*a): return subprocess.run([sys.executable, XPILOT, *a, tmp + "/jeu.toml"], env=env, capture_output=True, text=True)
+    r = line("upload"); assert r.returncode == 0 and "0 fichiers envoyes" in r.stdout, r
+    r = line("log"); assert r.returncode == 1 and "pas de journal" in r.stderr, r
+    k.files[D + "\\essai.log"] = b"bonjour\n"; r = line("log"); assert r.returncode == 0 and "bonjour" in r.stdout, r
+    k.title = D + "\\default.xex"; put("more", b"y"); assert up(False, "autre programme") == []
     c.end(); k.end()
 
 def t_silence(port):

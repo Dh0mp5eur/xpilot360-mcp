@@ -3,7 +3,7 @@
 Tout est garde dans resultats/<date>/ a cote du .toml du jeu. Le meme code sert aux scenarios et au serveur MCP.
 """
 import hashlib, json, os, re, time, tomllib
-import image
+import envoi, image
 from console import DASHBOARDS, Game, base
 from manette import parse
 from xbdm import Refused, symbol
@@ -29,6 +29,8 @@ def load(path):
         raise Refused("dossier du jeu refuse")
     for k in ("xex", "elf"):
         game[k] = os.path.join(at, os.path.expanduser(game[k]))
+    if game.get("data"):
+        game["data"] = os.path.join(at, os.path.expanduser(game["data"]))
     for m in game.setdefault("repere", {}).values():
         m["image"] = os.path.join(at, m["image"])
     game.setdefault("backup", [])
@@ -55,6 +57,14 @@ def until(look, press, most, near=NEAR, dark=DARK, pause=time.sleep):
         pause(1.5)
 
 
+def fresh(game, end=""):
+    """un dossier de resultats qui n'existe pas encore"""
+    path, n = os.path.join(game["results"], time.strftime("%Y%m%d-%H%M%S") + end), 1
+    while os.path.exists(path + (f"-{n}" if n > 1 else "")):
+        n += 1
+    return path + (f"-{n}" if n > 1 else "")
+
+
 def faults(text):
     return [l for l in text.splitlines() if "[fault]" in l and "no handler" not in l]
 
@@ -75,29 +85,59 @@ class Seance:
     def __init__(self, console, game, out=None):
         self.c, self.game, self.g = console, game, None
         self.remote = f"{game['folder']}\\{game['name']}"
-        self.out = out or os.path.join(game["results"], time.strftime("%Y%m%d-%H%M%S"))
+        self.out = out or fresh(game)
         self.report = {"ok": False, "jeu": game.get("id"), "captures": []}
         self.launched = self.closed = False
         self.looks = 0
 
     def open(self, resume=False):
         """resume : reprendre la version d'essai si elle tourne deja"""
-        say, folder, name = self.c.say, self.game["folder"], self.game["name"]
-        with open(self.game["xex"], "rb") as f:
-            xex = f.read()
-        if xex[:4] != b"XEX2":
-            raise Refused(f"{self.game['xex']} : pas un .xex")
-        symbol(self.game["elf"], "xdev_control")
-        os.makedirs(self.out)
+        say, xex = self.c.say, self._program()
         now = self.c.running()
         if resume and now.lower() == self.remote.lower():
             self.g = Game(self.c, self.remote, self.game["elf"])
             self.launched = self.report["reprise"] = True
             say("deja en marche : repris sans rien envoyer")
             return
+        self._free(now)
+        self._send_program(xex)
+        say("lancement")
+        self.launched = True
+        self.c.launch(self.remote)
+        self.g = Game(self.c, self.remote, self.game["elf"])
+
+    def upload(self):
+        """le programme d'essai et les donnees, sans rien lancer"""
+        xex = self._program()
+        files = envoi.local(self.game, self.c.say) if self.game.get("data") else {}
+        self._free(self.c.running())
+        data = envoi.Data(self.c, self.game)
+        todo = data.compare(files)          # tout refus vient avant le premier envoi
+        self._send_program(xex)
+        data.send(files, todo)
+        self.report["envoyes"] = todo
+        if files:
+            self.c.say(f"donnees : {len(todo)} fichiers envoyes et relus ({sum(files[t][1] for t in todo) / 1e6:.1f} Mo), {len(files) - len(todo)} deja la")
+        else:
+            self.c.say("pas de donnees a envoyer")
+        self.report["ok"] = True
+
+    def _program(self):
+        with open(self.game["xex"], "rb") as f:
+            xex = f.read()
+        if xex[:4] != b"XEX2":
+            raise Refused(f"{self.game['xex']} : pas un .xex")
+        symbol(self.game["elf"], "xdev_control")
+        os.makedirs(self.out)
+        return xex
+
+    def _free(self, now):
         if not now.lower().endswith(DASHBOARDS):
             raise Refused(f"un autre programme est en cours : {now}. Rien n'est fait")
-        say("depart :", base(now))
+        self.c.say("depart :", base(now))
+
+    def _send_program(self, xex):
+        say, folder, name = self.c.say, self.game["folder"], self.game["name"]
         there = {k.lower() for k in self.c.listing(folder)}
         if "default.xex" not in there:
             raise Refused("jeu introuvable sur la console")
@@ -113,10 +153,6 @@ class Seance:
             say("envoye et relu :", name)
         else:
             say("deja sur la console :", name)
-        say("lancement")
-        self.launched = True
-        self.c.launch(self.remote)
-        self.g = Game(self.c, self.remote, self.game["elf"])
 
     def _known(self):
         if not os.path.exists(self.game["records"]):

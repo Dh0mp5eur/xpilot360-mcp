@@ -48,10 +48,15 @@ class Console:
         return self.running().lower() == path.lower()
 
     def listing(self, folder):
+        return {k: is_dir for k, (is_dir, _) in self.entries(folder).items()}
+
+    def entries(self, folder):
+        """{nom: (dossier ?, taille)}"""
         out = {}
         for l in self.link().lines(f'dirlist name="{folder}"'):
             if m := re.match(r'name="([^"]*)"', l):
-                out[m[1]] = l.rstrip().endswith("directory")
+                high, low = (int(s[1], 16) if (s := re.search(rf" size{k}=0x([0-9a-fA-F]+)", l[m.end():])) else 0 for k in ("hi", "lo"))
+                out[m[1]] = l.rstrip().endswith("directory"), high << 32 | low
         return out
 
     def get(self, path):
@@ -66,6 +71,25 @@ class Console:
         time.sleep(self.pause)
         if self.get(path) != data:
             raise Refused("fichier envoye different a la relecture : jeu non lance")
+
+    def digest(self, path):
+        time.sleep(self.pause / 10)
+        return self.link().digest(path)
+
+    def mkdir(self, folder):
+        self.link().ask(f'mkdir name="{folder}"', "200")
+        time.sleep(self.pause / 10)
+
+    def put_file(self, path, source, size, digest):
+        """comme put, sans garder le fichier en memoire"""
+        try:
+            with open(source, "rb") as f:
+                self.link().sendfrom(path, f, size)
+        finally:
+            if self.x and self.x.f.closed:
+                self.x = None
+        if self.digest(path) != digest:
+            raise Refused(f"{base(path)} : different a la relecture")
 
     def launch(self, path):
         """demarre un programme (jamais "cold"), puis l'attend : la console est injoignable un moment"""
@@ -168,9 +192,9 @@ class Game:
         self.check()
         want = (self.control()["exit_want"] + 1) % 256
         self.c.link().write(self.at + 48, b"\0")
-        self.c.link().write(self.at + 43, bytes([want]))
         end = time.monotonic() + wait
         try:
+            self.c.link().write(self.at + 43, bytes([want]))        # il peut partir avant meme la reponse
             while time.monotonic() < end:
                 time.sleep(self.c.pause / 2)
                 if self.control()["signature"] != b"KYCTL01\0" or not self.c.is_running(self.path):

@@ -2,7 +2,7 @@
 
 Seuls les jeux donnes au demarrage existent pour lui. Un silence de la console bloque tout jusqu'a xbox_etat(reprendre).
 """
-import base64, json, os, sys, time
+import base64, json, sys, time
 import image, manette, seance
 from xbdm import Refused
 
@@ -10,7 +10,7 @@ VERSIONS = ("2024-11-05", "2025-03-26", "2025-06-18")
 KEYS = manette.__doc__.split("\n\n")[1].replace("\n", " ")
 INSTRUCTIONS = """Pilote une version d'essai de jeu sur la vraie Xbox 360 de l'utilisateur.
 Ordre normal : xbox_etat, xbox_lancer, puis xbox_appuyer et xbox_capture, enfin xbox_fermer (toujours).
-Prevenir l'utilisateur avant xbox_lancer ou xbox_scenario : il utilise peut-etre la console.
+Prevenir l'utilisateur avant xbox_upload, xbox_lancer ou xbox_scenario : il utilise peut-etre la console.
 Une image montre ce que le jeu a calcule, ni la sortie HDMI ni le son : l'utilisateur juge ces deux points.
 Une capture arrete le jeu environ 0,2 s : ne pas en prendre pendant xbox_mesurer.
 Si la console se tait : ne pas insister, demander a l'utilisateur de regarder l'ecran."""
@@ -34,6 +34,8 @@ def tools(games):
              annotations=dict(readOnlyHint=True)),
         dict(name="xbox_lancer", description="Sauvegarde les reglages du jeu sur le PC, envoie la version d'essai si elle a change, la lance. "
              "Refuse si un autre jeu tourne ; reprend la version d'essai si elle tourne deja.", inputSchema=_obj(jeu=jeu)),
+        dict(name="xbox_upload", description="Envoie la version d'essai et les donnees du jeu (dossier `data` de son .toml), sans lancer. N'envoie que ce qui a change ; "
+             "ne remplace que ses propres envois. Peut etre long. Refuse si un jeu tourne. Un envoi coupe se reprend en rappelant l'outil.", inputSchema=_obj(jeu=jeu)),
         dict(name="xbox_appuyer", description="Joue des appuis de manette, puis rend l'image du jeu. " + KEYS,
              inputSchema=_obj(["touches"], touches=text("par exemple droite:120 rien:300 a:120"), attendre=wait,
                               image=dict(type="boolean", description="rendre l'image ensuite (oui par defaut)"))),
@@ -104,6 +106,19 @@ class Server:
             s.save()
         return []
 
+    def xbox_upload(self, jeu=None):
+        if self.s:
+            raise Refused(f"une seance est ouverte ({self.s.game['id']}) : xbox_fermer d'abord")
+        s = seance.Seance(self.c, self.pick(jeu))
+        try:
+            s.upload()
+        except (OSError, Refused) as e:
+            s.report["arret"] = str(e) or repr(e)
+            raise
+        finally:
+            s.save()
+        return []
+
     def xbox_appuyer(self, touches, attendre=0.5, image=True):
         steps = manette.parse(touches)
         self.live().press(steps)
@@ -133,7 +148,7 @@ class Server:
     def xbox_log(self, chercher="", lignes=40, jeu=None):
         mine = self.s and jeu in (None, self.s.game["id"])
         game = self.s.game if mine else self.pick(jeu)
-        got = seance.fetch_log(self.c, game, self.s.out if mine else os.path.join(game["results"], time.strftime("%Y%m%d-%H%M%S-log")))
+        got = seance.fetch_log(self.c, game, self.s.out if mine else seance.fresh(game, "-log"))
         if not got:
             raise Refused("pas de journal sur la console")
         path, text = got
@@ -167,6 +182,9 @@ class Server:
         except Refused as e:
             failed = True
             self.said.append(f"REFUSE : {e}")
+        except (FileNotFoundError, FileExistsError, PermissionError, IsADirectoryError, NotADirectoryError) as e:
+            failed = True                   # un fichier du PC : la console n'y est pour rien
+            self.said.append(f"ERREUR SUR LE PC : {e}")
         except OSError as e:
             failed = True
             self.c.cut()
@@ -204,7 +222,7 @@ class Server:
         if method == "initialize":
             asked = p.get("protocolVersion")
             return dict(protocolVersion=asked if asked in VERSIONS else VERSIONS[-1], capabilities=dict(tools={}),
-                        serverInfo=dict(name="xpilot360-mcp", version="2.0.0"), instructions=INSTRUCTIONS)
+                        serverInfo=dict(name="xpilot360-mcp", version="2.1.0"), instructions=INSTRUCTIONS)
         if method == "ping":
             return {}
         if method == "tools/list":

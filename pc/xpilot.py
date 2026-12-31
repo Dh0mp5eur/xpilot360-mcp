@@ -3,11 +3,13 @@
 
 XBOX_HOST=<adresse> xpilot.py etat                          ce qui tourne
 XBOX_HOST=<adresse> xpilot.py essai <jeu.toml> <scenario>   un essai entier ; resultats/<date>/ a cote du .toml
+XBOX_HOST=<adresse> xpilot.py upload <jeu.toml>             envoie le programme d'essai et les donnees, sans lancer
+XBOX_HOST=<adresse> xpilot.py log <jeu.toml>                copie et affiche le journal du jeu
 XBOX_HOST=<adresse> xpilot.py mcp <jeu.toml>...             serveur MCP pour un assistant
 """
 import fcntl, json, os, sys, tempfile
 from console import Console
-from seance import load, run, scenario
+from seance import Seance, fetch_log, fresh, load, run, scenario
 from xbdm import Refused
 
 
@@ -24,7 +26,7 @@ def alone(host):
 
 
 def main(args):
-    if not args or len(args) != dict(etat=1, essai=3).get(args[0], len(args) if args[0] == "mcp" and args[1:] else -1):
+    if not args or len(args) != dict(etat=1, essai=3, upload=2, log=2).get(args[0], len(args) if args[0] == "mcp" and args[1:] else -1):
         sys.exit(__doc__)
     try:
         host = os.environ.get("XBOX_HOST") or sys.exit("XBOX_HOST=<adresse de la console>")
@@ -48,6 +50,19 @@ def main(args):
                 print("en cours :", c.running())
                 return c.drop()
             game = load(args[1])
+            if args[0] == "upload":
+                s = Seance(c, game)
+                try:
+                    s.upload()
+                    return c.drop()
+                finally:
+                    s.save()
+            if args[0] == "log":
+                got = fetch_log(c, game, fresh(game, "-log"))
+                c.drop()
+                if not got:
+                    raise Refused("pas de journal sur la console")
+                return print(got[1], "\njournal :", got[0])
             with open(args[2]) as f:
                 steps = scenario(f.read(), game["repere"])
             r = run(c, game, steps)

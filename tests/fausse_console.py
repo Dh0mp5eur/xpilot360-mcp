@@ -8,7 +8,7 @@ XEX = b"XEX2" + bytes(range(256)) * 40
 
 class Fake:
     def __init__(self, port, title=AURORA, crash_after=None, mute=False):
-        self.port, self.title, self.crash_after, self.mute, self.game, self.boots, self.sent = port, title, crash_after, mute, None, [], []
+        self.port, self.title, self.crash_after, self.mute, self.game, self.boots, self.sent, self.dirs, self.cut = port, title, crash_after, mute, None, [], [], [], None
         self.files = {console.LAUNCH_INI: b"[Paths]\r\nBUT_A = \r\nDefault = Hdd:\\Apps\\Omni360\\Omni360.xex\r\n", D + "\\default.xex": b"original", D + "\\config.dat": b"cfg", D + "\\saves\\1.sav": b"one"}
         self.l = socket.create_server(("127.0.0.1", port)); threading.Thread(target=self.serve, daemon=True).start()
 
@@ -48,11 +48,17 @@ class Fake:
             elif q.startswith("dirlist"):
                 s = {}
                 for k in self.files:
-                    if k.startswith(p + "\\"): a, d, _ = k[len(p) + 1:].partition("\\"); s[a] = bool(d)
-                r = ("202- m\r\n" + "".join(f'name="{k}" sizelo=0x1{" directory" if v else ""}\r\n' for k, v in s.items()) + ".\r\n").encode()
+                    if k.startswith(p + "\\"): a, d, _ = k[len(p) + 1:].partition("\\"); s[a] = (bool(d), 0 if d else len(self.files[k]))
+                for k in self.dirs:
+                    if k.rpartition("\\")[0] == p: s[k.rpartition("\\")[2]] = (True, 0)
+                r = ("202- m\r\n" + "".join(f'name="{k}" sizehi=0x0 sizelo=0x{v[1]:x}{" directory" if v[0] else ""}\r\n' for k, v in s.items()) + ".\r\n").encode()
             elif q.startswith("getfile"): b = self.files[p]; r = b"203- b\r\n" + struct.pack("<I", len(b)) + b
             elif q.startswith("sendfile"):
+                up = p.rpartition("\\")[0]
+                if up not in self.dirs and not any(k.startswith(up + "\\") for k in self.files): c.sendall(b"402- file not found\r\n"); continue
+                if p == self.cut: c.sendall(b"204- go\r\n"); self.cut = None; self.files[p] = f.read(3); return
                 n = int(q.split("length=")[1], 16); c.sendall(b"204- go\r\n"); self.files[p] = f.read(n); self.sent.append(p)
+            elif q.startswith("mkdir"): self.dirs.append(p)
             elif q.startswith("magicboot"): c.sendall(r); time.sleep(.05); self.boot(p); return
             elif q.startswith(("getmemex", "setmem")):
                 try:
