@@ -98,13 +98,13 @@ et Pillow. Pour les tests : `qemu-ppc` et `powerpc-linux-gnu-gcc`.
 
 ## État
 
-Essayé le 31/12/2026 sur une console (Jasper, noyau 17559) avec un jeu (Driver), par le serveur MCP : un scénario entier, puis
-une séance (lancement, appuis, capture, mesure, fermeture avec journal). Retour au tableau de bord Omni360, aucun plantage.
-Depuis cet essai, les messages et les noms de l'outil sont passés en anglais (version 4.0.0) ; cette version n'a tourné que
-devant la fausse console.
+Version 4.0.0 essayée le 31/12/2026 sur une console (Jasper, noyau 17559) avec un jeu (Driver), par le serveur MCP :
+`xbox_status`, `xbox_upload` (le programme seul), un scénario entier, une séance (lancement, appuis, capture, mesure, fermeture)
+et `xbox_log` avec une recherche, après la fermeture. Retour au tableau de bord Omni360, aucun plantage.
 
-Pas encore essayé sur console : `xbox_upload`, `xbox_log`, le programme PC lancé à la main, Aurora comme point de départ, l'effet des
-gâchettes en jeu, et l'arrêt sur silence pendant un essai (vu seulement avec une console injoignable avant le lancement).
+Pas encore essayé sur console : l'envoi des données d'un jeu (`data` dans le `.toml`), `xbox_log` pendant que le jeu tourne, le
+programme PC lancé à la main, Aurora comme point de départ, l'effet des gâchettes en jeu, et l'arrêt sur silence pendant un essai
+(vu seulement avec une console injoignable avant le lancement).
 
 ## Venir de la version 3
 

@@ -116,13 +116,13 @@ Python 3.11 and Pillow. For the tests: `qemu-ppc` and `powerpc-linux-gnu-gcc`.
 
 ## Status
 
-Tried on 31 December 2026 on one console (Jasper, kernel 17559) with one game (Driver), through the MCP server: a whole scenario,
-then a session (launch, presses, capture, measurement, closing with the log). Back to the Omni360 dashboard, no crash.
-Since this test, the tool's messages and names were put into English (version 4.0.0); this version has only been run against
-the fake console.
+Version 4.0.0 tried on 31 December 2026 on one console (Jasper, kernel 17559) with one game (Driver), through the MCP server:
+`xbox_status`, `xbox_upload` (the program only), a whole scenario, a session (launch, presses, capture, measurement, closing)
+and `xbox_log` with a search, after closing. Back to the Omni360 dashboard, no crash.
 
-Not yet tried on a console: `xbox_upload`, `xbox_log`, the PC program run by hand, Aurora as the starting point, the effect of the
-triggers in game, and the stop on silence during a test (only seen with a console that was unreachable before the launch).
+Not yet tried on a console: sending a game's data (`data` in the `.toml`), `xbox_log` while the game is running, the PC program
+run by hand, Aurora as the starting point, the effect of the triggers in game, and the stop on silence during a test (only seen
+with a console that was unreachable before the launch).
 
 ## Coming from version 3
 
