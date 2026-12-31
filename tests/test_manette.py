@@ -3,7 +3,7 @@ import os, struct, subprocess, sys, time, unittest
 from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../pc"))
 import manette as pad, xbdm
-G = os.path.join(sys.argv.pop(1), "guest"); PORT = 47400
+G = os.path.join(sys.argv.pop(1), "guest"); PORT = 27400
 
 
 def game(port, rate, there, work):

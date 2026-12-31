@@ -6,7 +6,7 @@ import console, image, seance, xbdm
 
 
 def go(i, steps, known=True, old=None, **kw):
-    port, tmp, says = 47600 + i, tempfile.mkdtemp(dir=sys.argv[1]), []
+    port, tmp, says = 27600 + i, tempfile.mkdtemp(dir=sys.argv[1]), []
     k = Fake(port, **kw); xex = os.path.join(tmp, "t.xex"); open(xex, "wb").write(XEX)
     if old: k.files[D + "\\essai.xex"] = old
     rec = os.path.join(tmp, "envois.json")
@@ -47,13 +47,13 @@ def t_no_clean_exit(i):
     was = OMNI
     k, r, _, says = None, None, None, None
     g = console.Game.leave
-    port = 47600 + i; k = Fake(port); k.boot(D + "\\essai.xex"); c = console.Console("127.0.0.1", port, pause=.1, switch=3, say=lambda *a: None); time.sleep(1)
+    port = 27600 + i; k = Fake(port); k.boot(D + "\\essai.xex"); c = console.Console("127.0.0.1", port, pause=.1, switch=3, say=lambda *a: None); time.sleep(1)
     game = console.Game(c, D + "\\essai.xex", GUEST); real = xbdm.Xbdm.write
     c.link().write = lambda a, d: a == game.at + 43 or real(c.x, a, d)      # the game never hears it
     assert game.leave() is False and k.title == was, k.title; k.end()
 
 def t_gone_while_leaving(i):     # seen on the console: the memory read is already another title's
-    port = 47600 + i; k = Fake(port); k.boot(D + "\\essai.xex"); said = []
+    port = 27600 + i; k = Fake(port); k.boot(D + "\\essai.xex"); said = []
     c = console.Console("127.0.0.1", port, pause=.1, switch=4, say=lambda *a: said.append(a)); time.sleep(1)
     game = console.Game(c, D + "\\essai.xex", GUEST); real, n = game.control, []
     def control():
@@ -70,7 +70,7 @@ def t_default(i):
     raise AssertionError("invente")
 
 def t_mute(i):
-    t = time.time(); real = xbdm.Xbdm.__init__; port = 47600 + i; Fake(port, mute=True)
+    t = time.time(); real = xbdm.Xbdm.__init__; port = 27600 + i; Fake(port, mute=True)
     class Quick(xbdm.Xbdm):
         def __init__(s, h, p, w): real(s, h, p, 1)
     c = console.Console("127.0.0.1", port, pause=.1); was, console.Xbdm = console.Xbdm, Quick

@@ -88,7 +88,7 @@ def t_locked(port):
 
 tests = [(k, v) for k, v in list(globals().items()) if k.startswith("t_")]
 def run(i):
-    try: tests[i][1](47800 + i)
+    try: tests[i][1](27800 + i)
     except BaseException: import traceback; return traceback.format_exc()[-900:]
 with ThreadPoolExecutor(3) as ex: res = list(ex.map(run, range(len(tests))))
 for (k, _), e in zip(tests, res): print("OK   " if not e else "ECHEC", k, e or "")
