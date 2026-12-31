@@ -1,7 +1,7 @@
 /build/
 __pycache__/
-resultats/
-envois.json
-envois-donnees.json*
+results/
+uploads.json
+data-uploads.json*
 *.xex
 .mcp.json

@@ -1,23 +1,22 @@
 #!/usr/bin/env python3
 """xpilot360-mcp: drive and test a test build of a game on a real Xbox 360, from the PC, through XBDM.
 
-XBOX_HOST=<address> xpilot.py etat                          what is running
-XBOX_HOST=<address> xpilot.py essai <game.toml> <scenario>  a whole test run; resultats/<date>/ next to the .toml
+XBOX_HOST=<address> xpilot.py status                        what is running
+XBOX_HOST=<address> xpilot.py run <game.toml> <scenario>    a whole test run; results/<date>/ next to the .toml
 XBOX_HOST=<address> xpilot.py upload <game.toml>            sends the test program and the data, without launching
 XBOX_HOST=<address> xpilot.py log <game.toml>               copies and prints the game's log
 XBOX_HOST=<address> xpilot.py mcp <game.toml>...            MCP server for an assistant
 """
 import fcntl, json, os, sys, tempfile
 from console import Console
-from seance import Seance, fetch_log, fresh, load, run, scenario
+from session import Session, fetch_log, fresh, load, run, scenario
 from xbdm import Refused
 
 
 def alone(host):
     """only one xpilot at a time per console: XBDM copes badly with several connections"""
     name = "".join(c if c.isalnum() else "_" for c in host)
-    # name kept since the first version 2: old and new also exclude each other
-    f = open(os.path.join(tempfile.gettempdir(), f"xpilot360-{os.getuid()}-{name}.verrou"), "w")
+    f = open(os.path.join(tempfile.gettempdir(), f"xpilot360-{os.getuid()}-{name}.lock"), "w")
     try:
         fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
@@ -26,7 +25,7 @@ def alone(host):
 
 
 def main(args):
-    if not args or len(args) != dict(etat=1, essai=3, upload=2, log=2).get(args[0], len(args) if args[0] == "mcp" and args[1:] else -1):
+    if not args or len(args) != dict(status=1, run=3, upload=2, log=2).get(args[0], len(args) if args[0] == "mcp" and args[1:] else -1):
         sys.exit(__doc__)
     try:
         host = os.environ.get("XBOX_HOST") or sys.exit("XBOX_HOST=<console address>")
@@ -46,12 +45,12 @@ def main(args):
             server.call = locked
             return server.serve(sys.stdin, sys.stdout)
         with alone(host):
-            if args[0] == "etat":
+            if args[0] == "status":
                 print("running:", c.running())
                 return c.drop()
             game = load(args[1])
             if args[0] == "upload":
-                s = Seance(c, game)
+                s = Session(c, game)
                 try:
                     s.upload()
                     return c.drop()
@@ -64,7 +63,7 @@ def main(args):
                     raise Refused("no log on the console")
                 return print(got[1], "\nlog:", got[0])
             with open(args[2]) as f:
-                steps = scenario(f.read(), game["repere"])
+                steps = scenario(f.read(), game["landmark"])
             r = run(c, game, steps)
             print("PASSED" if r["ok"] else "FAILED", json.dumps(r, ensure_ascii=False))
             sys.exit(not r["ok"])

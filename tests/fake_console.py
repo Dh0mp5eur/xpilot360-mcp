@@ -2,7 +2,7 @@
 import os, re, socket, struct, subprocess, sys, threading, time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../pc"))
 import console
-GUEST = os.path.join(sys.argv[1], "guest"); D = r"\Device\Harddisk0\Partition1\Jeux\Jeu"; OMNI = r"\Device\Harddisk0\Partition1\Apps\Omni360\Omni360.xex"; AURORA = r"\Device\Harddisk0\Partition1\Apps\Aurora\Aurora.xex"
+GUEST = os.path.join(sys.argv[1], "guest"); D = r"\Device\Harddisk0\Partition1\Games\Game"; OMNI = r"\Device\Harddisk0\Partition1\Apps\Omni360\Omni360.xex"; AURORA = r"\Device\Harddisk0\Partition1\Apps\Aurora\Aurora.xex"
 XEX = b"XEX2" + bytes(range(256)) * 40
 
 
@@ -14,19 +14,19 @@ class Fake:
 
     def boot(self, path):
         self.boots.append(path); self.end(); self.title = path
-        if path.endswith("essai.xex"):
-            self.files[D + "\\essai.log"] = b"started\n"
+        if path.endswith("test.xex"):
+            self.files[D + "\\test.log"] = b"started\n"
             self.game = subprocess.Popen(["qemu-ppc", GUEST, str(self.port + 50), "60", "1"], stdout=subprocess.PIPE, text=True)
             threading.Thread(target=self.watch, args=(self.game,), daemon=True).start()
             if self.crash_after: threading.Timer(self.crash_after, self.crash).start()
 
     def crash(self):
-        self.files[D + "\\essai.log"] += b"[fault] at 82000000\n"; self.game.kill()
+        self.files[D + "\\test.log"] += b"[fault] at 82000000\n"; self.game.kill()
 
     def watch(self, g):
         to = OMNI
         g.stdout.read()
-        if g.wait() == 0: self.files[D + "\\essai.log"] += b"exit: status 0\n"
+        if g.wait() == 0: self.files[D + "\\test.log"] += b"exit: status 0\n"
         if self.game is g: self.title = to; self.game = None
 
     def end(self):

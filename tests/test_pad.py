@@ -1,8 +1,8 @@
-"""test_manette.py <folder with guest>: pc/manette.py against the fake game, in PowerPC. Each test has its own game: they run together."""
+"""test_manette.py <folder with guest>: pc/pad.py against the fake game, in PowerPC. Each test has its own game: they run together."""
 import os, struct, subprocess, sys, time, unittest
 from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../pc"))
-import manette as pad, xbdm
+import pad, xbdm
 G = os.path.join(sys.argv.pop(1), "guest"); PORT = 27400
 
 
@@ -16,7 +16,7 @@ def game(port, rate, there, work):
             except OSError:
                 time.sleep(.1)
         r = work(pad.Pad(x, xbdm.symbol(G, "xdev_pad"))); x.close(); time.sleep(.2)
-        assert p.poll() is None, "le jeu s'est arrete"
+        assert p.poll() is None, "the game stopped"
     finally:
         p.kill(); p.wait()
     log.seek(0)
@@ -26,7 +26,7 @@ REST = "pad 0000 0 0 0 0 0 0"
 
 
 def t_tap(port):
-    r, log = game(port, 60, 1, lambda p: p.send(pad.parse("droite:120 rien:200 a:120")))
+    r, log = game(port, 60, 1, lambda p: p.send(pad.parse("right:120 none:200 a:120")))
     assert log == [REST, "pad 0008 0 0 0 0 0 0", REST, "pad 1000 0 0 0 0 0 0", REST], log
     assert 8 <= r["pressed"] <= 20, r
 
@@ -40,7 +40,7 @@ def t_slow(port):       # 10 frames a second: a 1 ms press is still seen
 
 def t_absent(port):     # no controller: there from the first message, and stays
     _, log = game(port, 60, 0, lambda p: p.send(pad.parse("start:50")))
-    assert log == ["absente 0000 0 0 0 0 0 0", "pad 0010 0 0 0 0 0 0", REST], log
+    assert log == ["absent 0000 0 0 0 0 0 0", "pad 0010 0 0 0 0 0 0", REST], log
 
 def stress(port, first):  # flat out, 100 messages, slow byte writes: never half a message
     def work(p):
@@ -50,7 +50,7 @@ def stress(port, first):  # flat out, 100 messages, slow byte writes: never half
             for _ in range(400):
                 if p.state()["finished"] != before["finished"]: break
                 time.sleep(.002)
-            else: raise AssertionError("message %d jamais fini" % i)
+            else: raise AssertionError("message %d never finished" % i)
     _, log = game(port, 0, 1, work)
     ok = {REST, "pad 5555 119 119 4660 4660 4660 4660", "pad aaaa 119 119 4660 4660 4660 4660"}
     assert set(log) == ok, set(log) - ok
@@ -79,13 +79,13 @@ def t_silence(port):    # accepts, then says nothing
     try: xbdm.Xbdm("127.0.0.1", port, 1)
     except OSError: assert time.time() - t < 2; return
     finally: s.close()
-    raise AssertionError("pas d'arret")
+    raise AssertionError("did not stop")
 
 def t_parse(port):
     for bad in ("", "a", "a:0", "a:10001", "zz:5", "lt=256:5", "lx=40000:5", "lx=a:5", "a:²", " ".join(["a:5"] * 33)):
         try: pad.parse(bad)
         except pad.Refused: continue
-        raise AssertionError("accepte : " + bad)
+        raise AssertionError("accepted: " + bad)
 
 tests = [(k, v) for k, v in list(globals().items()) if k.startswith("t_")]
 def run(i):
@@ -93,5 +93,5 @@ def run(i):
     try: v(PORT + i); return k, None
     except Exception as e: return k, repr(e)[:600]
 with ThreadPoolExecutor(4) as ex: res = list(ex.map(run, range(len(tests))))
-for k, e in res: print("OK   " if not e else "ECHEC", k, e or "")
+for k, e in res: print("OK   " if not e else "FAIL ", k, e or "")
 sys.exit(any(e for _, e in res))

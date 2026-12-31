@@ -32,7 +32,7 @@ int xsdk_launch(const char *path, const void *d, size_t n)
 {
 	(void)d; (void)n;
 	if (strstr(path, "absent")) { errno = ENOENT; return -1; }
-	printf("LANCE %s\n", path); fflush(stdout); _exit(0);
+	printf("LAUNCHED %s\n", path); fflush(stdout); _exit(0);
 }
 static void *game(void *p)
 {
@@ -41,12 +41,12 @@ static void *game(void *p)
 	{
 		INPUT_STATE s; uint32_t r = __wrap_XamInputGetState(0, 0, &s), o;
 		if (r != was || (!r && memcmp(&last, &s.gamepad, 12)))
-			printf("%s %04x %d %d %d %d %d %d\n", r ? "absente" : "pad", s.gamepad.buttons, s.gamepad.left_trigger, s.gamepad.right_trigger,
+			printf("%s %04x %d %d %d %d %d %d\n", r ? "absent" : "pad", s.gamepad.buttons, s.gamepad.left_trigger, s.gamepad.right_trigger,
 				s.gamepad.thumb_lx, s.gamepad.thumb_ly, s.gamepad.thumb_rx, s.gamepad.thumb_ry), fflush(stdout);
 		if (!r && s.gamepad.buttons == 0x8020) _exit(0);	/* y + back quits this game */
 		was = r; last = s.gamepad;
 		o = __wrap_XamInputGetState(1, 0, &s);
-		if (o != 1167) printf("ERREUR joueur 2\n"), fflush(stdout);
+		if (o != 1167) printf("ERROR player 2\n"), fflush(stdout);
 		if (s_rate)
 		{
 			uint32_t at;

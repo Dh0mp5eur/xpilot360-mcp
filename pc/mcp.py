@@ -1,13 +1,13 @@
 """MCP server (stdio): the assistant sees and drives a test game on the real console.
 
-Only the games given at startup exist for it. A silent console blocks everything until xbox_status(reprendre).
+Only the games given at startup exist for it. A silent console blocks everything until xbox_status(resume).
 """
 import base64, json, sys, time
-import image, manette, seance
+import image, pad, session
 from xbdm import Refused
 
 VERSIONS = ("2024-11-05", "2025-03-26", "2025-06-18")
-KEYS = manette.__doc__.split("\n\n")[1].replace("\n", " ")
+KEYS = pad.__doc__.split("\n\n")[1].replace("\n", " ")
 INSTRUCTIONS = """Drives a test build of a game on the user's real Xbox 360.
 Usual order: xbox_status, xbox_launch, then xbox_press and xbox_screenshot, and finally xbox_close (always).
 Tell the user before xbox_upload, xbox_launch or xbox_run_scenario: they may be using the console.
@@ -25,32 +25,32 @@ def _num(low, high, text):
 
 
 def tools(games):
-    jeu = dict(type="string", enum=sorted(games), description="the game (not needed if there is only one)")
+    game = dict(type="string", enum=sorted(games), description="the game (not needed if there is only one)")
     wait = _num(0, 60, "seconds to wait before the picture")
     text = lambda d: dict(type="string", description=d)
     return [
         dict(name="xbox_status", description="Says which program is running on the console, and where the session stands.",
-             inputSchema=_obj(reprendre=dict(type="boolean", description="after the console went silent, and only once the user has looked at the screen")),
+             inputSchema=_obj(resume=dict(type="boolean", description="after the console went silent, and only once the user has looked at the screen")),
              annotations=dict(readOnlyHint=True)),
         dict(name="xbox_launch", description="Backs up the game's settings on the PC, sends the test build if it has changed, launches it. "
-             "Refuses if another game is running; picks up the test build if it is already running.", inputSchema=_obj(jeu=jeu)),
+             "Refuses if another game is running; picks up the test build if it is already running.", inputSchema=_obj(game=game)),
         dict(name="xbox_upload", description="Sends the test build and the game's data (the `data` folder of its .toml), without launching. Sends only what has changed; "
-             "creates the game's folder if it is missing; keeps on the PC any replaced file that did not come from this tool. May take long. Refuses if a game is running. A cut upload resumes by calling the tool again.", inputSchema=_obj(jeu=jeu)),
+             "creates the game's folder if it is missing; keeps on the PC any replaced file that did not come from this tool. May take long. Refuses if a game is running. A cut upload resumes by calling the tool again.", inputSchema=_obj(game=game)),
         dict(name="xbox_press", description="Plays controller presses, then returns the game's picture. " + KEYS,
-             inputSchema=_obj(["touches"], touches=text("for example droite:120 rien:300 a:120"), attendre=wait,
+             inputSchema=_obj(["buttons"], buttons=text("for example right:120 none:300 a:120"), wait=wait,
                               image=dict(type="boolean", description="return the picture afterwards (yes by default)"))),
         dict(name="xbox_screenshot", description="Returns the game's current picture; the exact PNG is kept on the PC.",
-             inputSchema=_obj(nom=text("file name: letters, digits, - and _"), attendre=wait), annotations=dict(readOnlyHint=True)),
+             inputSchema=_obj(name=text("file name: letters, digits, - and _"), wait=wait), annotations=dict(readOnlyHint=True)),
         dict(name="xbox_measure", description="Counts the game's frames per second, without slowing it down.",
-             inputSchema=_obj(secondes=_num(1, 120, "duration, 10 by default")), annotations=dict(readOnlyHint=True)),
+             inputSchema=_obj(seconds=_num(1, 120, "duration, 10 by default")), annotations=dict(readOnlyHint=True)),
         dict(name="xbox_close", description="Closes the game cleanly, waits for the dashboard, returns the end of the log and the crashes noted.",
              inputSchema=_obj()),
         dict(name="xbox_log", description="Copies the game's log to the PC, even without a session; returns the crashes noted and the end of the log, "
              "or the last lines that contain a text. While the game is running, the console may refuse it or give only the start.",
-             inputSchema=_obj(chercher=text("keep only the lines that contain this text (case ignored)"),
-                              lignes=_num(1, 400, "lines returned, 40 by default"), jeu=jeu), annotations=dict(readOnlyHint=True)),
-        dict(name="xbox_run_scenario", description="A whole, repeatable test run: launches, plays the scenario, closes, returns the report. One order per line:\n" + seance.ORDERS,
-             inputSchema=_obj(["scenario"], scenario=text("the orders"), jeu=jeu)),
+             inputSchema=_obj(search=text("keep only the lines that contain this text (case ignored)"),
+                              lines=_num(1, 400, "lines returned, 40 by default"), game=game), annotations=dict(readOnlyHint=True)),
+        dict(name="xbox_run_scenario", description="A whole, repeatable test run: launches, plays the scenario, closes, returns the report. One order per line:\n" + session.ORDERS,
+             inputSchema=_obj(["scenario"], scenario=text("the orders"), game=game)),
     ]
 
 
@@ -61,28 +61,28 @@ class Server:
         self.tools = {t["name"]: t for t in tools(games)}
 
     # --- tools: return pieces of content (text or picture)
-    def pick(self, jeu):
-        if jeu is None and len(self.games) == 1:
+    def pick(self, game):
+        if game is None and len(self.games) == 1:
             return next(iter(self.games.values()))
-        if jeu not in self.games:
+        if game not in self.games:
             raise Refused("say which game: " + ", ".join(sorted(self.games)))
-        return self.games[jeu]
+        return self.games[game]
 
     def live(self):
         if not self.s:
             raise Refused("no session: xbox_launch first")
         return self.s
 
-    def shown(self, name, attendre):
+    def shown(self, name, wait):
         s = self.live()
-        if attendre:
+        if wait:
             self.c.drop()
-            time.sleep(attendre)
+            time.sleep(wait)
         im, _ = s.capture(name)
         return [dict(type="image", mimeType="image/jpeg", data=base64.b64encode(image.jpeg(im)).decode())]
 
-    def xbox_status(self, reprendre=False):
-        if self.silent and not reprendre:
+    def xbox_status(self, resume=False):
+        if self.silent and not resume:
             raise Refused(self.silent)
         self.silent = None
         self.c.say("running:", self.c.running())
@@ -91,10 +91,10 @@ class Server:
         self.c.say("session:", self.s.game["id"] if self.s else "none", "- known games:", ", ".join(sorted(self.games)))
         return []
 
-    def xbox_launch(self, jeu=None):
+    def xbox_launch(self, game=None):
         if self.s:
             raise Refused(f"a session is open ({self.s.game['id']}): xbox_close first")
-        s = seance.Seance(self.c, self.pick(jeu))
+        s = session.Session(self.c, self.pick(game))
         try:
             s.open(resume=True)
         except (OSError, Refused) as e:
@@ -106,10 +106,10 @@ class Server:
             s.save()
         return []
 
-    def xbox_upload(self, jeu=None):
+    def xbox_upload(self, game=None):
         if self.s:
             raise Refused(f"a session is open ({self.s.game['id']}): xbox_close first")
-        s = seance.Seance(self.c, self.pick(jeu))
+        s = session.Session(self.c, self.pick(game))
         try:
             s.upload()
         except (OSError, Refused) as e:
@@ -119,16 +119,16 @@ class Server:
             s.save()
         return []
 
-    def xbox_press(self, touches, attendre=0.5, image=True):
-        steps = manette.parse(touches)
+    def xbox_press(self, buttons, wait=0.5, image=True):
+        steps = pad.parse(buttons)
         self.live().press(steps)
-        return self.shown("vue", attendre) if image else []
+        return self.shown("view", wait) if image else []
 
-    def xbox_screenshot(self, nom="vue", attendre=0):
-        return self.shown(nom, attendre)
+    def xbox_screenshot(self, name="view", wait=0):
+        return self.shown(name, wait)
 
-    def xbox_measure(self, secondes=10):
-        self.live().measure(secondes)
+    def xbox_measure(self, seconds=10):
+        self.live().measure(seconds)
         return []
 
     def xbox_close(self):
@@ -145,26 +145,26 @@ class Server:
             self.c.say(f"end of the log ({path}):\n" + "\n".join(tail))
         return []
 
-    def xbox_log(self, chercher="", lignes=40, jeu=None):
-        mine = self.s and jeu in (None, self.s.game["id"])
-        game = self.s.game if mine else self.pick(jeu)
-        got = seance.fetch_log(self.c, game, self.s.out if mine else seance.fresh(game, "-log"))
+    def xbox_log(self, search="", lines=40, game=None):
+        mine = self.s and game in (None, self.s.game["id"])
+        game = self.s.game if mine else self.pick(game)
+        got = session.fetch_log(self.c, game, self.s.out if mine else session.fresh(game, "-log"))
         if not got:
             raise Refused("no log on the console")
         path, text = got
-        kept, bad = [l for l in text.splitlines() if chercher.lower() in l.lower()], seance.faults(text)
+        kept, bad = [l for l in text.splitlines() if search.lower() in l.lower()], session.faults(text)
         self.c.say(f"log: {path}", f"- CRASH, lines: {len(bad)}" if bad else "- no crash noted")
         for l in bad[:20]:
             self.c.say(l)
-        shown = kept[-int(lignes):]
-        self.c.say(f"lines shown: {len(shown)} of {len(kept)}" + (f" containing \"{chercher}\"" if chercher else "") + ":\n" + "\n".join(shown))
+        shown = kept[-int(lines):]
+        self.c.say(f"lines shown: {len(shown)} of {len(kept)}" + (f" containing \"{search}\"" if search else "") + ":\n" + "\n".join(shown))
         return []
 
-    def xbox_run_scenario(self, scenario, jeu=None):
+    def xbox_run_scenario(self, scenario, game=None):
         if self.s:
             raise Refused("a session is open: xbox_close first")
-        game = self.pick(jeu)
-        r = seance.run(self.c, game, seance.scenario(scenario, game["repere"]))
+        game = self.pick(game)
+        r = session.run(self.c, game, session.scenario(scenario, game["landmark"]))
         self.c.say("PASSED (no error: look at the pictures anyway)" if r["ok"] else "FAILED")
         self.c.say(json.dumps(r, ensure_ascii=False))
         return []
@@ -189,7 +189,7 @@ class Server:
             failed = True
             self.c.cut()
             self.silent = ("the console no longer answers: nothing else is attempted. Ask the user to look at the screen, "
-                           "then xbox_status with reprendre=true")
+                           "then xbox_status with resume=true")
             self.said.append(f"SILENCE ({e!r}): {self.silent}")
         finally:
             if not self.silent:
@@ -222,7 +222,7 @@ class Server:
         if method == "initialize":
             asked = p.get("protocolVersion")
             return dict(protocolVersion=asked if asked in VERSIONS else VERSIONS[-1], capabilities=dict(tools={}),
-                        serverInfo=dict(name="xpilot360-mcp", version="3.0.0"), instructions=INSTRUCTIONS)
+                        serverInfo=dict(name="xpilot360-mcp", version="4.0.0"), instructions=INSTRUCTIONS)
         if method == "ping":
             return {}
         if method == "tools/list":

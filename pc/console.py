@@ -1,11 +1,11 @@
-"""The console as seen from the PC: programs, files, and the running test game (jeu/xdev_control.h).
+"""The console as seen from the PC: programs, files, and the running test game (game/xdev_control.h).
 
 Never: delete, touch default.xex, start on top of another game, insist when the console goes
 silent (it only retries, spaced out, during the change of program that it asked for).
 """
 import os, re, struct, time
 import image
-from manette import Pad
+from pad import Pad
 from xbdm import Lost, Refused, Xbdm, symbol
 
 LAUNCH_INI = r"\Device\Harddisk0\Partition1\launch.ini"

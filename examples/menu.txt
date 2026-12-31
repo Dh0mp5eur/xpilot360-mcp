@@ -1,0 +1,7 @@
+# One order per line
+wait 25
+capture start
+press start:120 none:1500 a:120
+wait 5
+capture menu
+measure 10

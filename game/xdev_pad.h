@@ -1,4 +1,4 @@
-/* Test builds only: a mailbox where the PC leaves controller input, over XBDM's setmem (pc/manette.py).
+/* Test builds only: a mailbox where the PC leaves controller input, over XBDM's setmem (pc/pad.py).
  * No code is changed in the running game: only this structure's bytes. */
 #ifndef XDEV_PAD_H
 #define XDEV_PAD_H
@@ -28,5 +28,5 @@ typedef struct
 	XdevPadStep steps[XDEV_PAD_STEPS];
 } XdevPadMailbox;
 
-_Static_assert(sizeof(XdevPadMailbox) == 64 + 16 * XDEV_PAD_STEPS, "pc/manette.py knows this layout");
+_Static_assert(sizeof(XdevPadMailbox) == 64 + 16 * XDEV_PAD_STEPS, "pc/pad.py knows this layout");
 #endif

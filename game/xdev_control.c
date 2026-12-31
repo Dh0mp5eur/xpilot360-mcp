@@ -76,11 +76,11 @@ void __wrap_xsdk_present_end(void)
 		for (unsigned i = 0; i < sizeof(path); i++)
 			path[i] = xdev_control.exit_path[i];
 		path[sizeof(path) - 1] = 0;
-		xsdk_log_write("[essai] the PC ends the game, for %s", path[0] ? path : "the default dashboard");
+		xsdk_log_write("[test] the PC ends the game, for %s", path[0] ? path : "the default dashboard");
 		if (!path[0])
 			exit(0);		/* as when one quits: the console goes where it is set to */
 		(void)xsdk_launch(path, 0, 0);
 		xdev_control.exit_error = (uint32_t)errno;		/* it came back: it couldn't */
-		xsdk_log_write("[essai] it can't be started: errno %d", errno);
+		xsdk_log_write("[test] it can't be started: errno %d", errno);
 	}
 }

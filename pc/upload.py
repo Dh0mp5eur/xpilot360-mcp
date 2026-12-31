@@ -1,7 +1,7 @@
 """A game's data: the `data` folder of the .toml, copied into the game's folder on the console.
 
 Sends only what has changed, and reads back all it sends. Deletes nothing; first copies to the PC any file it
-replaces without having sent it itself (envois-donnees.json).
+replaces without having sent it itself (data-uploads.json).
 """
 import hashlib, json, os, re
 from console import base
@@ -50,18 +50,18 @@ def local(game, say):
 class Data:
     def __init__(self, console, game):
         self.c, self.game, self.dirs = console, game, {}
-        self.path = os.path.join(os.path.dirname(game["records"]), "envois-donnees.json")
+        self.path = os.path.join(os.path.dirname(game["records"]), "data-uploads.json")
         self.all = {}
         if os.path.exists(self.path):
             with open(self.path) as f:
                 self.all = json.load(f)
-        self.sent = self.all.setdefault(game["folder"].lower(), {})     # {path: taille (size), empreinte (hash), a_nous (ours), fini (done)}
+        self.sent = self.all.setdefault(game["folder"].lower(), {})     # {path: size, hash, ours, done}
 
     def note(self, to, size, digest, mine, done):
-        self.sent[to.lower()] = dict(taille=size, empreinte=digest, a_nous=mine, fini=done)
-        with open(self.path + ".neuf", "w") as f:
+        self.sent[to.lower()] = dict(size=size, hash=digest, ours=mine, done=done)
+        with open(self.path + ".new", "w") as f:
             json.dump(self.all, f, indent=1)
-        os.replace(self.path + ".neuf", self.path)
+        os.replace(self.path + ".new", self.path)
 
     def there(self, folder):
         """{lower-case name: (is a folder, size)}; None if the folder does not exist"""
@@ -88,13 +88,13 @@ class Data:
                 todo.append(to)
             elif found[0]:
                 raise Refused(f"a folder already has the name of the file {to}")
-            elif old and old["a_nous"] and not old["fini"]:         # our upload, cut on the way
+            elif old and old["ours"] and not old["done"]:         # our upload, cut on the way
                 todo.append(to)
-            elif old and found[1] == old["taille"] and digest == old["empreinte"]:
+            elif old and found[1] == old["size"] and digest == old["hash"]:
                 pass
-            elif old and old["a_nous"]:
+            elif old and old["ours"]:
                 todo.append(to)
-                if found[1] != old["taille"] or self.c.digest(remote) != old["empreinte"]:
+                if found[1] != old["size"] or self.c.digest(remote) != old["hash"]:
                     foreign.append(to)                              # changed since our upload
             elif found[1] == size and self.c.digest(remote) == digest:
                 self.note(to, size, digest, False, True)            # already there, identical, but not sent by us

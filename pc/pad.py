@@ -1,13 +1,13 @@
-"""Controller presses: text -> message, then the game's mailbox (jeu/xdev_pad.h).
+"""Controller presses: text -> message, then the game's mailbox (game/xdev_pad.h).
 
-One step: <buttons joined by +>:<milliseconds>. Buttons: a b x y lb rb start back l3 r3 haut bas gauche droite rien,
-lt= rt= (0 to 255), lx= ly= rx= ry= (-32768 to 32767). 32 steps of 10 s at most. Example: "droite:120 rien:300 rt=255+lx=-20000:2000"
+One step: <buttons joined by +>:<milliseconds>. Buttons: a b x y lb rb start back l3 r3 up down left right none,
+lt= rt= (0 to 255), lx= ly= rx= ry= (-32768 to 32767). 32 steps of 10 s at most. Example: "right:120 none:300 rt=255+lx=-20000:2000"
 """
 import struct, time
 from xbdm import Refused
 
-BUTTONS = dict(haut=1, bas=2, gauche=4, droite=8, start=0x10, back=0x20, l3=0x40, r3=0x80, lb=0x100, rb=0x200,
-               a=0x1000, b=0x2000, x=0x4000, y=0x8000, rien=0)
+BUTTONS = dict(up=1, down=2, left=4, right=8, start=0x10, back=0x20, l3=0x40, r3=0x80, lb=0x100, rb=0x200,
+               a=0x1000, b=0x2000, x=0x4000, y=0x8000, none=0)
 AXES = ("lt", "rt", "lx", "ly", "rx", "ry")
 STEPS, MOST, LONGEST = 64, 32, 10000
 

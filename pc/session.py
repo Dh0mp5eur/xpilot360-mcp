@@ -1,11 +1,11 @@
 """A session: back up, send the test build, launch it, act, close it, read its log.
 
-Everything is kept in resultats/<date>/ next to the game's .toml. The same code serves the scenarios and the MCP server.
+Everything is kept in results/<date>/ next to the game's .toml. The same code serves the scenarios and the MCP server.
 """
 import hashlib, json, os, re, time, tomllib
-import envoi, image
+import upload, image
 from console import DASHBOARDS, Game, base
-from manette import parse
+from pad import parse
 from xbdm import Refused, symbol
 
 NAME = re.compile(r"[\w-]{1,40}")
@@ -31,11 +31,11 @@ def load(path):
         game[k] = os.path.join(at, os.path.expanduser(game[k]))
     if game.get("data"):
         game["data"] = os.path.join(at, os.path.expanduser(game["data"]))
-    for m in game.setdefault("repere", {}).values():
+    for m in game.setdefault("landmark", {}).values():
         m["image"] = os.path.join(at, m["image"])
     game.setdefault("backup", [])
-    return dict(game, id=os.path.splitext(os.path.basename(path))[0], results=os.path.join(at, "resultats"),
-                records=os.path.join(at, "envois.json"))
+    return dict(game, id=os.path.splitext(os.path.basename(path))[0], results=os.path.join(at, "results"),
+                records=os.path.join(at, "uploads.json"))
 
 
 def until(look, press, most, near=NEAR, dark=DARK, pause=time.sleep):
@@ -81,7 +81,7 @@ def fetch_log(console, game, out):
     return path, data.decode("latin-1")
 
 
-class Seance:
+class Session:
     def __init__(self, console, game, out=None):
         self.c, self.game, self.g = console, game, None
         self.remote = f"{game['folder']}\\{game['name']}"
@@ -109,13 +109,13 @@ class Seance:
     def upload(self):
         """the test program and the data, launching nothing"""
         xex = self._program()
-        files = envoi.local(self.game, self.c.say) if self.game.get("data") else {}
+        files = upload.local(self.game, self.c.say) if self.game.get("data") else {}
         self._free(self.c.running())
         self.c.make(self.game["folder"])
-        data = envoi.Data(self.c, self.game)
+        data = upload.Data(self.c, self.game)
         todo, foreign = data.compare(files)
         self._send_program(xex)
-        kept = os.path.join(self.out, "remplaces")
+        kept = os.path.join(self.out, "replaced")
         data.send(files, todo, set(foreign), kept)
         if foreign:
             self.report.setdefault("replaced", []).extend(foreign)
@@ -149,13 +149,13 @@ class Seance:
         was = self.c.get(self.remote) if name.lower() in there else None
         old = was and hashlib.sha256(was).hexdigest()[:16]
         if was and old not in known and old != digest:
-            kept = os.path.join(self.out, "remplaces", name)
+            kept = os.path.join(self.out, "replaced", name)
             os.makedirs(os.path.dirname(kept), exist_ok=True)
             with open(kept, "xb") as f:
                 f.write(was)
             self.report["replaced"] = [name]
             say(f"{name} did not come from this tool: old one kept in {kept}")
-        say("backup, files:", self._backup(folder, self.game["backup"], os.path.join(self.out, "avant")))
+        say("backup, files:", self._backup(folder, self.game["backup"], os.path.join(self.out, "backup")))
         if old != digest:
             with open(self.game["records"], "w") as f:      # before the upload: a cut upload is still recognised here
                 json.dump(sorted({*known, digest}), f)
@@ -219,9 +219,9 @@ class Seance:
         return im, path
 
     def look(self, screen):
-        mark = self.game["repere"].get(screen) or self._no_mark(screen)
+        mark = self.game["landmark"].get(screen) or self._no_mark(screen)
         self.looks += 1
-        im, _ = self.picture(f"vu-{screen}-{self.looks}")
+        im, _ = self.picture(f"seen-{screen}-{self.looks}")
         return image.distance(im, mark["image"], tuple(mark["zone"]))
 
     @staticmethod
@@ -269,15 +269,15 @@ class Seance:
 
     def save(self):
         if os.path.isdir(self.out):
-            with open(os.path.join(self.out, "rapport.json"), "w") as f:
+            with open(os.path.join(self.out, "report.json"), "w") as f:
                 json.dump(self.report, f, indent=1, ensure_ascii=False)
 
 
 # --- scenarios: one order per line, # for comments
-ORDERS = """attendre 20 | appuyer droite:120 rien:300 a:120 | capture menu | mesurer 10
-jusqua menu 6 a:120   press until the screen [repere.menu] of the .toml, 6 times at most
-verifier menu         fail if this is not that screen
-appuyer_fin a:120     this press must close the game"""
+ORDERS = """wait 20 | press right:120 none:300 a:120 | capture menu | measure 10
+until menu 6 a:120    press until the screen [landmark.menu] of the .toml, 6 times at most
+verify menu           fail if this is not that screen
+press_last a:120      this press must close the game"""
 
 
 def scenario(text, marks=None):
@@ -288,17 +288,17 @@ def scenario(text, marks=None):
         if not order:
             continue
         number = float(rest) if re.fullmatch(r"\d+(\.\d+)?", rest, re.A) else None
-        if order == "attendre" and number is not None and number <= 600:
+        if order == "wait" and number is not None and number <= 600:
             out.append((order, number))
-        elif order == "mesurer" and number is not None and 1 <= number <= 600:
+        elif order == "measure" and number is not None and 1 <= number <= 600:
             out.append((order, number))
-        elif order in ("appuyer", "appuyer_fin"):
+        elif order in ("press", "press_last"):
             out.append((order, parse(rest)))
-        elif order == "jusqua" and (m := re.fullmatch(r"([\w-]{1,40}) (\d{1,2}) (.+)", rest)):
+        elif order == "until" and (m := re.fullmatch(r"([\w-]{1,40}) (\d{1,2}) (.+)", rest)):
             screen = m[1]
             out.append((order, (m[1], int(m[2]), parse(m[3]))))
-        elif order in ("capture", "verifier") and NAME.fullmatch(rest):
-            screen = rest if order == "verifier" else None
+        elif order in ("capture", "verify") and NAME.fullmatch(rest):
+            screen = rest if order == "verify" else None
             out.append((order, rest))
         else:
             raise Refused(f"scenario, line {n}: {line.strip()}")
@@ -311,20 +311,20 @@ def scenario(text, marks=None):
 
 def run(console, game, steps, out=None):
     """a whole scenario; returns the report, raises nothing for what the console refuses"""
-    s = Seance(console, game, out)
+    s = Session(console, game, out)
     r = s.report
     try:
         s.open()
         try:
             for order, value in steps:
-                if order == "attendre":
+                if order == "wait":
                     console.say("wait", value)
                     console.drop()
                     time.sleep(value)
-                elif order == "jusqua":
+                elif order == "until":
                     s.until(*value)
                 else:
-                    dict(appuyer=s.press, appuyer_fin=s.press_last, capture=s.capture, verifier=s.verify, mesurer=s.measure)[order](value)
+                    dict(press=s.press, press_last=s.press_last, capture=s.capture, verify=s.verify, measure=s.measure)[order](value)
             r["ok"] = True
         except Refused as e:
             r["error"] = str(e)
