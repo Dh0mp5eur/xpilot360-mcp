@@ -1,35 +1,53 @@
 # xpilot360-mcp
 
-**Serveur MCP pour piloter et tester ses propres portages sur une vraie Xbox 360.** Un assistant envoie la version d'essai, la
-lance, appuie sur la manette, voit l'image, mesure la vitesse, ferme le jeu et lit son journal. Utilisable aussi en ligne de commande.
+[Français](README.fr.md)
 
-**English:** an MCP server to drive and test your own [xSDK](https://github.com/xenosworks/xsdk) ports on a real Xbox 360: deploy,
-launch, play controller input, see the picture, measure the frame rate, quit and fetch the log. Also a command-line tool. Two C
-files are linked into a *test build* of the game; nothing is installed in the console's system. Documentation is in French.
+**An MCP server to drive and test your own ports on a real Xbox 360.** An assistant sends the test build, launches it, presses
+buttons on the controller, sees the picture, measures the speed, closes the game and reads its log. It can also be used from the
+command line.
 
-> **Pas pour n'importe quel jeu** : seulement ceux que l'on compile soi-même avec xSDK.
+> **The tool speaks French**: its messages, the tool arguments and the scenario orders are in French. This page explains the names
+> you need.
 
-## Serveur MCP
+> **Not for just any game**: only for games you compile yourself with [xSDK](https://github.com/xenosworks/xsdk).
 
-Une fois le jeu préparé (partie suivante), copier `exemples/mcp.json` en `.mcp.json` à la racine du projet (hors de Git : il contient l'adresse de la console).
+## MCP server
 
-| Outil | Effet |
+Once the game is prepared (next section), copy `exemples/mcp.json` to `.mcp.json` at the root of your project (keep it out of
+Git: it contains the console's address).
+
+| Tool | Effect |
 |---|---|
-| `xbox_status` | ce qui tourne |
-| `xbox_launch` | sauvegarde, envoi si le programme a changé, lancement ; reprend un essai déjà en marche |
-| `xbox_upload` | envoie le programme et les données qui ont changé (`data` du `.toml`), sans lancer ; crée le dossier du jeu s'il manque |
-| `xbox_press` | joue des appuis, rend l'image |
-| `xbox_screenshot` | rend l'image |
-| `xbox_measure` | images par seconde |
-| `xbox_close` | ferme le jeu, rend le journal et les plantages |
-| `xbox_log` | copie le journal sur le PC à tout moment, même sans séance ; rend la fin, ou les lignes qui contiennent un texte |
-| `xbox_run_scenario` | un essai entier, répétable |
+| `xbox_status` | what is running |
+| `xbox_launch` | backup, upload if the program has changed, launch; picks up a test that is already running |
+| `xbox_upload` | sends the program and the data that have changed (`data` in the `.toml`), without launching; creates the game's folder if it is missing |
+| `xbox_press` | plays button presses, returns the picture |
+| `xbox_screenshot` | returns the picture |
+| `xbox_measure` | frames per second |
+| `xbox_close` | closes the game, returns the log and the crashes |
+| `xbox_log` | copies the log to the PC at any time, even without a session; returns the end of it, or the lines that contain a given text |
+| `xbox_run_scenario` | a whole test run, repeatable |
 
-L'assistant ne peut lancer que les jeux nommés dans le réglage : il ne choisit ni chemin, ni fichier, ni adresse mémoire.
+The assistant can only launch the games named in the configuration: it chooses no path, no file and no memory address.
 
-## Ajouter à un portage
+Tool arguments:
 
-1. Dans son `CMakeLists.txt`, après la cible, puis construire dans un autre dossier avec `-DXPILOT_DIR=<ce dossier>` :
+| Argument | Tools | Meaning |
+|---|---|---|
+| `jeu` | `xbox_launch`, `xbox_upload`, `xbox_log`, `xbox_run_scenario` | the game; not needed if there is only one |
+| `touches` | `xbox_press` | the presses to play |
+| `attendre` | `xbox_press`, `xbox_screenshot` | seconds to wait before the picture |
+| `image` | `xbox_press` | return the picture afterwards (yes by default) |
+| `nom` | `xbox_screenshot` | file name for the picture |
+| `secondes` | `xbox_measure` | duration, 10 by default |
+| `chercher` | `xbox_log` | keep only the lines that contain this text |
+| `lignes` | `xbox_log` | number of lines returned, 40 by default |
+| `scenario` | `xbox_run_scenario` | the orders of the scenario |
+| `reprendre` | `xbox_status` | resume after the console went silent, only once the user has looked at the screen |
+
+## Adding it to a port
+
+1. In its `CMakeLists.txt`, after the target, then build in another folder with `-DXPILOT_DIR=<this folder>`:
 
    ```cmake
    if(XPILOT_DIR)
@@ -38,56 +56,79 @@ L'assistant ne peut lancer que les jeux nommés dans le réglage : il ne choisit
    endif()
    ```
 
-   Sans `XPILOT_DIR`, rien n'est ajouté. **Ne jamais publier une version d'essai** : tout PC du réseau peut la piloter.
-2. Copier `exemples/jeu.toml` dans le projet et le remplir.
-3. Régler le serveur MCP (partie précédente), ou passer par la ligne de commande.
+   `xpilot_ajouter` means "add xpilot". Without `XPILOT_DIR`, nothing is added. **Never publish a test build**: any PC on the
+   network can drive it.
+2. Copy `exemples/jeu.toml` into the project and fill it in.
+3. Configure the MCP server (previous section), or use the command line.
 
-## Ligne de commande
+## Command line
 
-Le même code, sans assistant, par exemple pour rejouer un scénario :
+The same code, without an assistant, for example to replay a scenario:
 
 ```sh
-XBOX_HOST=<adresse> pc/xpilot.py etat
-XBOX_HOST=<adresse> pc/xpilot.py essai monjeu.toml menu.txt
-XBOX_HOST=<adresse> pc/xpilot.py upload monjeu.toml
-XBOX_HOST=<adresse> pc/xpilot.py log monjeu.toml
+XBOX_HOST=<address> pc/xpilot.py etat
+XBOX_HOST=<address> pc/xpilot.py essai mygame.toml menu.txt
+XBOX_HOST=<address> pc/xpilot.py upload mygame.toml
+XBOX_HOST=<address> pc/xpilot.py log mygame.toml
 ```
 
-`pc/manette.py` décrit les touches, `ORDERS` dans `pc/seance.py` les ordres. Images, sauvegardes, journal et rapport :
-`resultats/<date>/` à côté du `.toml`.
+`etat` shows what is running, `essai` runs a whole scenario, `upload` sends the test program and the data without launching,
+`log` copies and prints the game's log. A fifth command, `mcp`, starts the MCP server (see `exemples/mcp.json`).
 
-## Contenu
+`pc/manette.py` describes the buttons, `ORDERS` in `pc/seance.py` the scenario orders. Pictures, save backups, log and report go
+to `resultats/<date>/` (results) next to the `.toml`.
 
-| Dossier | Rôle |
+A press is written `<buttons joined by +>:<milliseconds>`. Buttons: `a b x y lb rb start back l3 r3`, `haut` (up), `bas` (down),
+`gauche` (left), `droite` (right), `rien` (nothing). Triggers: `lt=` `rt=` (0 to 255). Sticks: `lx=` `ly=` `rx=` `ry=` (-32768 to
+32767).
+
+Scenario orders, one per line (`#` starts a comment), as in `exemples/menu.txt`:
+
+| Order | Meaning |
 |---|---|
-| `jeu/` | deux fichiers C ajoutés à la version d'essai (`--wrap`) : aucune ligne du jeu à changer |
-| `pc/` | le serveur MCP et la ligne de commande, reliés à la console par XBDM (port 730) |
-| `tests/run.sh` | tout sur le PC : le code du jeu en PowerPC sous `qemu`, devant une fausse console (30 s ; à lancer seul, il dépend du temps) |
-| `exemples/` | fiche d'un jeu, scénario, réglage du serveur MCP |
+| `attendre 20` | wait 20 seconds |
+| `appuyer droite:120 rien:300 a:120` | press these buttons |
+| `capture menu` | take a picture named `menu` |
+| `mesurer 10` | measure the frame rate for 10 seconds |
+| `jusqua menu 6 a:120` | press until the screen `[repere.menu]` of the `.toml` appears, 6 times at most |
+| `verifier menu` | fail if this is not that screen |
+| `appuyer_fin a:120` | this press must close the game |
 
-Il faut : une console qui exécute du code non signé, avec le greffon Xbdm et Aurora ou Omni360 ; un jeu fait avec xSDK, qui lit la
-manette par `XamInputGetState` et affiche en 1280x720 par `xsdk_present` (vulkan4xenon le fait) ; sur le PC, Linux, Python 3.11
-et Pillow. Pour les tests : `qemu-ppc` et `powerpc-linux-gnu-gcc`.
+A `repere` (landmark) is a screen to recognise, by an area of it that never changes.
 
-## Prudences
+## Contents
 
-- Une connexion à la fois, même entre deux programmes ; rien ne reste ouvert entre deux demandes.
-- Au premier silence de la console, tout s'arrête jusqu'à ce qu'un humain ait regardé l'écran.
-- N'efface rien, ne touche jamais `default.xex`, garde sur le PC (`remplaces/`) tout fichier remplacé qu'il n'avait pas envoyé, ne démarre jamais par-dessus un autre jeu.
-- « REUSSI » veut dire « pas d'erreur » : regarder les images. Elles montrent ce que le jeu a calculé, ni la sortie HDMI ni le son.
-- Une capture arrête le jeu environ 0,2 s.
+| Folder | Role |
+|---|---|
+| `jeu/` (game) | two C files added to the test build (`--wrap`): not a line of the game to change |
+| `pc/` | the MCP server and the command line, connected to the console through XBDM (port 730) |
+| `tests/run.sh` | everything on the PC: the game-side code in PowerPC under `qemu`, against a fake console (30 s; run it on its own, it depends on timing) |
+| `exemples/` (examples) | a game's description file, a scenario, the MCP server configuration |
 
-## État
+You need: a console that runs unsigned code, with the Xbdm plugin and Aurora or Omni360; a game made with xSDK that reads the
+controller with `XamInputGetState` and displays in 1280x720 through `xsdk_present` (vulkan4xenon does); on the PC, Linux,
+Python 3.11 and Pillow. For the tests: `qemu-ppc` and `powerpc-linux-gnu-gcc`.
 
-Essayé le 31/12/2026 sur une console (Jasper, noyau 17559) avec un jeu (Driver), par le serveur MCP : un scénario entier, puis
-une séance (lancement, appuis, capture, mesure, fermeture avec journal). Retour au tableau de bord Omni360, aucun plantage.
+## Precautions
 
-Pas encore essayé sur console : `xbox_upload`, `xbox_log`, le programme PC lancé à la main, Aurora comme point de départ, l'effet des
-gâchettes en jeu, et l'arrêt sur silence pendant un essai (vu seulement avec une console injoignable avant le lancement).
+- One connection at a time, even between two programs; nothing stays open between two requests.
+- At the console's first silence, everything stops until a human has looked at the screen.
+- Deletes nothing, never touches `default.xex`, keeps on the PC (`remplaces/`, replaced files) any replaced file that it had not
+  sent itself, never starts on top of another game.
+- "REUSSI" (passed) means "no error": look at the pictures. They show what the game computed, not the HDMI output or the sound.
+- A screen capture stops the game for about 0.2 s.
 
-## Sources et licence
+## Status
 
-L'idée d'un serveur MCP pour voir et piloter la console vient de
-[xbox360-dev-loop](https://github.com/brooklynDev/xbox360-dev-loop) (MIT) ; aucun code repris.
+Tried on 31 December 2026 on one console (Jasper, kernel 17559) with one game (Driver), through the MCP server: a whole scenario,
+then a session (launch, presses, capture, measurement, closing with the log). Back to the Omni360 dashboard, no crash.
 
-MIT, voir `LICENSE`. Projet indépendant, sans lien avec Microsoft. Écrit avec l'aide de Claude (Anthropic).
+Not yet tried on a console: `xbox_upload`, `xbox_log`, the PC program run by hand, Aurora as the starting point, the effect of the
+triggers in game, and the stop on silence during a test (only seen with a console that was unreachable before the launch).
+
+## Sources and licence
+
+The idea of an MCP server to see and drive the console comes from
+[xbox360-dev-loop](https://github.com/brooklynDev/xbox360-dev-loop) (MIT); no code was taken from it.
+
+MIT, see `LICENSE`. Independent project, not affiliated with Microsoft. Written with the help of Claude (Anthropic).
