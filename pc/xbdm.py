@@ -81,12 +81,14 @@ class Xbdm:
         self.ask(f'getfile name="{path}"', "203")
         return struct.unpack("<I", self.exactly(4))[0]
 
-    def digest(self, path):
-        """empreinte d'un fichier de la console, de n'importe quelle taille"""
+    def digest(self, path, to=None):
+        """empreinte d'un fichier de la console, de n'importe quelle taille ; le copie dans `to` si on le donne"""
         left, h = self._start(path), hashlib.sha256()
         while left:
             part = self.exactly(min(left, 65536))
             h.update(part)
+            if to:
+                to.write(part)
             left -= len(part)
         return h.hexdigest()
 

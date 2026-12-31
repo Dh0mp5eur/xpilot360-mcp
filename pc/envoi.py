@@ -1,6 +1,7 @@
 """Les donnees d'un jeu : le dossier `data` du .toml, copie dans le dossier du jeu sur la console.
 
-N'envoie que ce qui a change. N'efface rien, ne remplace que ses propres envois (envois-donnees.json), et relit tout ce qu'il envoie.
+N'envoie que ce qui a change, et relit tout ce qu'il envoie. N'efface rien ; copie d'abord sur le PC un fichier
+qu'il remplace sans l'avoir envoye lui-meme (envois-donnees.json).
 """
 import hashlib, json, os, re
 from console import base
@@ -77,7 +78,7 @@ class Data:
         return self.dirs[key]
 
     def compare(self, files):
-        """ce qu'il faut envoyer. Ne change rien sur la console ; refuse tout si un seul fichier n'est pas a nous"""
+        """(ce qu'il faut envoyer, ce qu'il faut copier sur le PC avant). Ne change rien sur la console"""
         todo, foreign = [], []
         for to, (_, size, digest) in files.items():
             remote = f"{self.game['folder']}\\{to}"
@@ -92,18 +93,15 @@ class Data:
             elif old and found[1] == old["taille"] and digest == old["empreinte"]:
                 pass
             elif old and old["a_nous"]:
-                if found[1] == old["taille"] and self.c.digest(remote) == old["empreinte"]:
-                    todo.append(to)
-                else:
-                    foreign.append(to)
+                todo.append(to)
+                if found[1] != old["taille"] or self.c.digest(remote) != old["empreinte"]:
+                    foreign.append(to)                              # change depuis notre envoi
             elif found[1] == size and self.c.digest(remote) == digest:
                 self.note(to, size, digest, False, True)            # deja la, pareil, mais pas envoye par nous
             else:
+                todo.append(to)
                 foreign.append(to)
-        if foreign:
-            raise Refused(f"{len(foreign)} fichiers differents, pas envoyes par cet outil ou changes depuis : pas remplaces, rien n'est envoye. "
-                          + ", ".join(foreign[:10]))
-        return todo
+        return todo, foreign
 
     def folder(self, folder):
         if self.there(folder) is None:
@@ -112,11 +110,13 @@ class Data:
             self.c.mkdir(folder)
             self.dirs[parent.lower()][name.lower()], self.dirs[folder.lower()] = (True, 0), {}
 
-    def send(self, files, todo):
+    def send(self, files, todo, foreign, kept):
         for to in todo:
             path, size, digest = files[to]
             remote = f"{self.game['folder']}\\{to}"
             self.folder(remote.rpartition("\\")[0])
+            if to in foreign:
+                self.c.copy(remote, os.path.join(kept, *to.split("\\")))
             self.note(to, size, digest, True, False)                # avant l'envoi : s'il est coupe, il sera refait
             self.c.put_file(remote, path, size, digest)
             self.note(to, size, digest, True, True)

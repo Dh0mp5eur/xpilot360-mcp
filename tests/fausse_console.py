@@ -51,6 +51,7 @@ class Fake:
                     if k.startswith(p + "\\"): a, d, _ = k[len(p) + 1:].partition("\\"); s[a] = (bool(d), 0 if d else len(self.files[k]))
                 for k in self.dirs:
                     if k.rpartition("\\")[0] == p: s[k.rpartition("\\")[2]] = (True, 0)
+                if not s and p not in self.dirs: c.sendall(b"402- file not found\r\n"); continue
                 r = ("202- m\r\n" + "".join(f'name="{k}" sizehi=0x0 sizelo=0x{v[1]:x}{" directory" if v[0] else ""}\r\n' for k, v in s.items()) + ".\r\n").encode()
             elif q.startswith("getfile"): b = self.files[p]; r = b"203- b\r\n" + struct.pack("<I", len(b)) + b
             elif q.startswith("sendfile"):
@@ -58,7 +59,10 @@ class Fake:
                 if up not in self.dirs and not any(k.startswith(up + "\\") for k in self.files): c.sendall(b"402- file not found\r\n"); continue
                 if p == self.cut: c.sendall(b"204- go\r\n"); self.cut = None; self.files[p] = f.read(3); return
                 n = int(q.split("length=")[1], 16); c.sendall(b"204- go\r\n"); self.files[p] = f.read(n); self.sent.append(p)
-            elif q.startswith("mkdir"): self.dirs.append(p)
+            elif q.startswith("mkdir"):
+                up = p.rpartition("\\")[0]
+                if up in self.dirs or any(k.startswith(up + "\\") for k in self.files): self.dirs.append(p)
+                else: r = b"402- file not found\r\n"
             elif q.startswith("magicboot"): c.sendall(r); time.sleep(.05); self.boot(p); return
             elif q.startswith(("getmemex", "setmem")):
                 try:

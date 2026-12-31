@@ -37,7 +37,8 @@ def t_other_game(i):
     k, r, _, _ = go(i, "capture a", title=r"\Device\Harddisk0\Partition1\Jeux\Autre\default.xex"); assert "autre programme" in r["arret"] and not k.boots and not k.sent, r
 
 def t_foreign_file(i):
-    k, r, _, _ = go(i, "capture a", old=b"XEX2yours", known=False); assert "pas remplace" in r["arret"] and not k.boots and not k.sent, r
+    k, r, tmp, _ = go(i, "capture a", old=b"XEX2yours", known=False); assert r["ok"] and r["remplaces"] == ["essai.xex"] and k.files[D + "\\essai.xex"] == XEX, r
+    assert open(tmp + "/out/remplaces/essai.xex", "rb").read() == b"XEX2yours"
 
 def t_crash(i):
     k, r, tmp, _ = go(i, "attendre 2\ncapture a", crash_after=1.2)

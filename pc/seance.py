@@ -111,10 +111,15 @@ class Seance:
         xex = self._program()
         files = envoi.local(self.game, self.c.say) if self.game.get("data") else {}
         self._free(self.c.running())
+        self.c.make(self.game["folder"])
         data = envoi.Data(self.c, self.game)
-        todo = data.compare(files)          # tout refus vient avant le premier envoi
+        todo, foreign = data.compare(files)
         self._send_program(xex)
-        data.send(files, todo)
+        kept = os.path.join(self.out, "remplaces")
+        data.send(files, todo, set(foreign), kept)
+        if foreign:
+            self.report.setdefault("remplaces", []).extend(foreign)
+            self.c.say(f"{len(foreign)} fichiers remplaces sans venir de cet outil, anciens gardes dans {kept} :", ", ".join(foreign[:20]))
         self.report["envoyes"] = todo
         if files:
             self.c.say(f"donnees : {len(todo)} fichiers envoyes et relus ({sum(files[t][1] for t in todo) / 1e6:.1f} Mo), {len(files) - len(todo)} deja la")
@@ -138,13 +143,18 @@ class Seance:
 
     def _send_program(self, xex):
         say, folder, name = self.c.say, self.game["folder"], self.game["name"]
+        self.c.make(folder)
         there = {k.lower() for k in self.c.listing(folder)}
-        if "default.xex" not in there:
-            raise Refused("jeu introuvable sur la console")
         known, digest = self._known(), hashlib.sha256(xex).hexdigest()[:16]
-        old = hashlib.sha256(self.c.get(self.remote)).hexdigest()[:16] if name.lower() in there else None
-        if old and old not in known:
-            raise Refused(f"{name} n'a pas ete envoye par cet outil : pas remplace")
+        was = self.c.get(self.remote) if name.lower() in there else None
+        old = was and hashlib.sha256(was).hexdigest()[:16]
+        if was and old not in known and old != digest:
+            kept = os.path.join(self.out, "remplaces", name)
+            os.makedirs(os.path.dirname(kept), exist_ok=True)
+            with open(kept, "xb") as f:
+                f.write(was)
+            self.report["remplaces"] = [name]
+            say(f"{name} ne venait pas de cet outil : ancien garde dans {kept}")
         say("sauvegarde :", self._backup(folder, self.game["backup"], os.path.join(self.out, "avant")), "fichiers")
         if old != digest:
             with open(self.game["records"], "w") as f:      # avant l'envoi : un envoi coupe reste reconnu ici

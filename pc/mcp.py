@@ -35,7 +35,7 @@ def tools(games):
         dict(name="xbox_lancer", description="Sauvegarde les reglages du jeu sur le PC, envoie la version d'essai si elle a change, la lance. "
              "Refuse si un autre jeu tourne ; reprend la version d'essai si elle tourne deja.", inputSchema=_obj(jeu=jeu)),
         dict(name="xbox_upload", description="Envoie la version d'essai et les donnees du jeu (dossier `data` de son .toml), sans lancer. N'envoie que ce qui a change ; "
-             "ne remplace que ses propres envois. Peut etre long. Refuse si un jeu tourne. Un envoi coupe se reprend en rappelant l'outil.", inputSchema=_obj(jeu=jeu)),
+             "cree le dossier du jeu s'il manque ; garde sur le PC tout fichier remplace qui ne venait pas de cet outil. Peut etre long. Refuse si un jeu tourne. Un envoi coupe se reprend en rappelant l'outil.", inputSchema=_obj(jeu=jeu)),
         dict(name="xbox_appuyer", description="Joue des appuis de manette, puis rend l'image du jeu. " + KEYS,
              inputSchema=_obj(["touches"], touches=text("par exemple droite:120 rien:300 a:120"), attendre=wait,
                               image=dict(type="boolean", description="rendre l'image ensuite (oui par defaut)"))),

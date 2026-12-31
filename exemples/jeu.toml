@@ -1,5 +1,5 @@
 # Un jeu a essayer. Les chemins partent du dossier de ce fichier ; resultats/ et envois.json s'y creent.
-folder = '\Device\Harddisk0\Partition1\Jeux\MonJeu'     # deja installe, avec son default.xex
+folder = '\Device\Harddisk0\Partition1\Jeux\MonJeu'     # cree au besoin : verifier le chemin
 name = "essai.xex"                                     # a cote ; jamais default.xex
 xex = "../build-essai/default.xex"
 elf = "../build-essai/default"                         # l'ELF de ce .xex-la

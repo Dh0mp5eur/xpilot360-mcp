@@ -17,7 +17,7 @@ Une fois le jeu préparé (partie suivante), copier `exemples/mcp.json` en `.mcp
 |---|---|
 | `xbox_etat` | ce qui tourne |
 | `xbox_lancer` | sauvegarde, envoi si le programme a changé, lancement ; reprend un essai déjà en marche |
-| `xbox_upload` | envoie le programme et les données qui ont changé (`data` du `.toml`), sans lancer |
+| `xbox_upload` | envoie le programme et les données qui ont changé (`data` du `.toml`), sans lancer ; crée le dossier du jeu s'il manque |
 | `xbox_appuyer` | joue des appuis, rend l'image |
 | `xbox_capture` | rend l'image |
 | `xbox_mesurer` | images par seconde |
@@ -73,7 +73,7 @@ et Pillow. Pour les tests : `qemu-ppc` et `powerpc-linux-gnu-gcc`.
 
 - Une connexion à la fois, même entre deux programmes ; rien ne reste ouvert entre deux demandes.
 - Au premier silence de la console, tout s'arrête jusqu'à ce qu'un humain ait regardé l'écran.
-- N'efface rien, ne touche jamais `default.xex`, ne remplace que ses propres envois, ne démarre jamais par-dessus un autre jeu.
+- N'efface rien, ne touche jamais `default.xex`, garde sur le PC (`remplaces/`) tout fichier remplacé qu'il n'avait pas envoyé, ne démarre jamais par-dessus un autre jeu.
 - « REUSSI » veut dire « pas d'erreur » : regarder les images. Elles montrent ce que le jeu a calculé, ni la sortie HDMI ni le son.
 - Une capture arrête le jeu environ 0,2 s.
 

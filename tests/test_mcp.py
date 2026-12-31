@@ -93,14 +93,19 @@ def t_upload(port):
     assert k.files[D + "\\default.xex"] == b"original" and not k.boots
     assert up(True, "0 fichiers envoyes") == []
     put("one.txt", b"two"); assert up(True, "1 fichiers envoyes") == ["one.txt"] and k.files[D + "\\one.txt"] == b"two"
-    put("one.txt", b"new"); k.files[D + "\\one.txt"] = b"hisown"; put("more", b"xyzxyz"); assert up(False, "pas remplaces", "one.txt") == [] and k.files[D + "\\one.txt"] == b"hisown"
-    k.files[D + "\\one.txt"] = b"his"; assert up(False, "pas remplaces") == []                                       # same size, other bytes
-    k.files[D + "\\one.txt"] = b"two"; put("Same.txt", b"diff"); assert up(False, "Same.txt") == []                 # never ours, even once seen the same
-    put("Same.txt", b"same"); put("config.dat", b"z"); assert up(False, "sauvegardes") == []; os.remove(d + "/config.dat")
+    import glob
+    def kept(name): return sorted(open(p, "rb").read() for p in glob.glob(f"{tmp}/resultats/*/remplaces/{name}"))
+    assert not kept("*")                                                                                            # ours: no copy
+    put("one.txt", b"new"); k.files[D + "\\one.txt"] = b"hisown"; assert up(True, "1 fichiers remplaces") == ["one.txt"] and kept("one.txt") == [b"hisown"]
+    put("one.txt", b"tri"); k.files[D + "\\one.txt"] = b"his"; assert up(True, "remplaces") == ["one.txt"] and kept("one.txt") == [b"his", b"hisown"]  # same size
+    put("Same.txt", b"diff"); assert up(True, "remplaces") == ["Same.txt"] and kept("Same.txt") == [b"same"] and k.files[D + "\\Same.txt"] == b"diff"
+    k.files[D + "\\a\\b\\big.bin"] = b"old"; put("a/b/big.bin", big + b"!"); assert up(True) == ["a\\b\\big.bin"] and kept("a/b/big.bin") == [b"old"]
+    put("more", b"xyzxyz")
+    put("config.dat", b"z"); assert up(False, "sauvegardes") == []; os.remove(d + "/config.dat")
     os.symlink("/etc/passwd", d + "/link"); assert up(False, "ordinaire") == []; os.remove(d + "/link")
     put("ONE.txt", b"z"); assert up(False, "confond") == []; os.remove(d + "/ONE.txt")
     k.cut = D + "\\more"; up(False, "SILENCE"); assert k.files[D + "\\more"] == b"xyz"
-    assert c.tool("xbox_etat", reprendre=True)[0]; assert "more" in up(True) and k.files[D + "\\more"] == b"xyzxyz" and k.files[D + "\\one.txt"] == b"new"
+    assert c.tool("xbox_etat", reprendre=True)[0]; assert "more" in up(True) and k.files[D + "\\more"] == b"xyzxyz"
     os.rename(tmp + "/t.xex", tmp + "/u.xex"); assert up(False, "ERREUR SUR LE PC") == []; os.rename(tmp + "/u.xex", tmp + "/t.xex"); assert c.tool("xbox_etat")[0]
     env = dict(os.environ, XBOX_HOST="127.0.0.1", XBOX_PORT=str(port), XPILOT_PAUSE=".1", TMPDIR=tmp)
     def line(*a): return subprocess.run([sys.executable, XPILOT, *a, tmp + "/jeu.toml"], env=env, capture_output=True, text=True)
@@ -109,6 +114,13 @@ def t_upload(port):
     k.files[D + "\\essai.log"] = b"bonjour\n"; r = line("log"); assert r.returncode == 0 and "bonjour" in r.stdout, r
     k.title = D + "\\default.xex"; put("more", b"y"); assert up(False, "autre programme") == []
     c.end(); k.end()
+
+def t_new_game(port):
+    k, c = Fake(port), Client(port); up = D.rpartition("\\")[0]
+    for f in [f for f in k.files if f.startswith(D)]: del k.files[f]
+    ok, text, _ = c.tool("xbox_upload"); assert ok and k.dirs == [up, D] and k.files[D + "\\essai.xex"] == XEX and not k.boots, (text, k.dirs)
+    ok, text, _ = c.tool("xbox_lancer"); assert ok and "deja sur la console" in text and k.boots, text
+    assert c.tool("xbox_fermer")[0]; c.end(); k.end()
 
 def t_silence(port):
     k, c = Fake(port), Client(port); assert c.tool("xbox_etat")[0]; k.l.close()

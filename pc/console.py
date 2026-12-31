@@ -1,9 +1,9 @@
 """La console vue du PC : programmes, fichiers, et le jeu d'essai en marche (jeu/xdev_control.h).
 
-Jamais : effacer, remplacer un fichier que l'outil n'a pas envoye, demarrer par-dessus un autre jeu, insister quand la
+Jamais : effacer, toucher a default.xex, demarrer par-dessus un autre jeu, insister quand la
 console se tait (il ne reessaie, espace, que pendant le changement de programme qu'il a demande).
 """
-import re, struct, time
+import os, re, struct, time
 import image
 from manette import Pad
 from xbdm import Lost, Refused, Xbdm, symbol
@@ -75,6 +75,24 @@ class Console:
     def digest(self, path):
         time.sleep(self.pause / 10)
         return self.link().digest(path)
+
+    def copy(self, path, to):
+        """garde un fichier de la console sur le PC, sans jamais en remplacer un"""
+        os.makedirs(os.path.dirname(to), exist_ok=True)
+        with open(to, "xb") as f:
+            self.link().digest(path, f)
+
+    def make(self, folder):
+        """cree un dossier et ceux qui le contiennent, s'ils n'existent pas"""
+        try:
+            self.entries(folder)
+        except Refused:
+            parent = folder.rpartition("\\")[0]
+            if parent.count("\\") < 3:      # \\Device\\disque\\partition : ne se cree pas
+                raise
+            self.make(parent)
+            self.mkdir(folder)
+            self.say("dossier cree :", folder)
 
     def mkdir(self, folder):
         self.link().ask(f'mkdir name="{folder}"', "200")
