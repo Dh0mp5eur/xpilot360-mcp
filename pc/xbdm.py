@@ -1,13 +1,13 @@
-"""XBDM (port 730) : une connexion a la fois, aucun nouvel essai, arret au premier silence."""
+"""XBDM (port 730): one connection at a time, no retry, stop at the first silence."""
 import hashlib, socket, struct
 
 
 class Refused(Exception):
-    """l'outil ou la console refuse : rien de grave, rien n'est fait"""
+    """the tool or the console refuses: nothing serious, nothing is done"""
 
 
 class Lost(Refused):
-    """le jeu ne tourne plus"""
+    """the game is no longer running"""
 
 
 class Xbdm:
@@ -63,7 +63,7 @@ class Xbdm:
         return out
 
     def write(self, addr, data):
-        """octet par octet cote console : ce qui valide un message s'ecrit a part, en un seul octet"""
+        """byte by byte on the console's side: what validates a message is written apart, as a single byte"""
         for i in range(0, len(data), 64):
             part = data[i:i + 64]
             r = self.ask(f"setmem addr=0x{addr + i:08X} data={part.hex()}", "200")
@@ -73,7 +73,7 @@ class Xbdm:
     def getfile(self, path, most=64 << 20):
         n = self._start(path)
         if n > most:
-            self.cut()                      # le reste arriverait quand meme
+            self.cut()                      # the rest would arrive anyway
             raise Refused(f"{path}: {n} bytes, unexpected size")
         return self.exactly(n)
 
@@ -82,7 +82,7 @@ class Xbdm:
         return struct.unpack("<I", self.exactly(4))[0]
 
     def digest(self, path, to=None):
-        """empreinte d'un fichier de la console, de n'importe quelle taille ; le copie dans `to` si on le donne"""
+        """hash of a file on the console, of any size; copies it into `to` if given"""
         left, h = self._start(path), hashlib.sha256()
         while left:
             part = self.exactly(min(left, 65536))
@@ -97,7 +97,7 @@ class Xbdm:
         while size:
             part = f.read(min(size, 65536))
             if not part:
-                self.cut()                  # la console attend le reste
+                self.cut()                  # the console is waiting for the rest
                 raise Refused(f"{path}: the file changed on the PC during the upload")
             self.s.sendall(part)
             size -= len(part)
@@ -118,13 +118,13 @@ class Xbdm:
             self.cut()
 
     def cut(self):
-        """apres un silence ou une coupure : ne plus rien envoyer"""
+        """after a silence or a cut: send nothing more"""
         self.f.close()
         self.s.close()
 
 
 def symbol(path, name):
-    """adresse d'un symbole dans l'ELF du programme d'essai"""
+    """address of a symbol in the test program's ELF"""
     with open(path, "rb") as f:
         d = f.read()
     if d[:6] != b"\x7fELF\x01\x02":

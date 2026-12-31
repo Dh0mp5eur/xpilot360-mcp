@@ -1,13 +1,13 @@
-"""Les donnees d'un jeu : le dossier `data` du .toml, copie dans le dossier du jeu sur la console.
+"""A game's data: the `data` folder of the .toml, copied into the game's folder on the console.
 
-N'envoie que ce qui a change, et relit tout ce qu'il envoie. N'efface rien ; copie d'abord sur le PC un fichier
-qu'il remplace sans l'avoir envoye lui-meme (envois-donnees.json).
+Sends only what has changed, and reads back all it sends. Deletes nothing; first copies to the PC any file it
+replaces without having sent it itself (envois-donnees.json).
 """
 import hashlib, json, os, re
 from console import base
 from xbdm import Refused
 
-GOOD = re.compile(r"[A-Za-z0-9 _.()&'!#$%@^{}~\[\]-]{1,42}")          # ce qu'accepte le disque de la console
+GOOD = re.compile(r"[A-Za-z0-9 _.()&'!#$%@^{}~\[\]-]{1,42}")          # what the console's disk accepts
 BIGGEST = (1 << 32) - 1
 
 
@@ -17,7 +17,7 @@ def _digest(path):
 
 
 def local(game, say):
-    """{chemin sur la console, depuis le dossier du jeu: (chemin sur le PC, taille, empreinte)}"""
+    """{path on the console, from the game's folder: (path on the PC, size, hash)}"""
     top, out, seen = game["data"], {}, set()
     if not os.path.isdir(top):
         raise Refused(f"data folder not found: {top}")
@@ -55,7 +55,7 @@ class Data:
         if os.path.exists(self.path):
             with open(self.path) as f:
                 self.all = json.load(f)
-        self.sent = self.all.setdefault(game["folder"].lower(), {})     # {chemin: taille, empreinte, a_nous, fini}
+        self.sent = self.all.setdefault(game["folder"].lower(), {})     # {path: taille (size), empreinte (hash), a_nous (ours), fini (done)}
 
     def note(self, to, size, digest, mine, done):
         self.sent[to.lower()] = dict(taille=size, empreinte=digest, a_nous=mine, fini=done)
@@ -64,7 +64,7 @@ class Data:
         os.replace(self.path + ".neuf", self.path)
 
     def there(self, folder):
-        """{nom en minuscules: (dossier ?, taille)} ; None si le dossier n'existe pas"""
+        """{lower-case name: (is a folder, size)}; None if the folder does not exist"""
         key = folder.lower()
         if key not in self.dirs:
             if key != self.game["folder"].lower():
@@ -78,7 +78,7 @@ class Data:
         return self.dirs[key]
 
     def compare(self, files):
-        """(ce qu'il faut envoyer, ce qu'il faut copier sur le PC avant). Ne change rien sur la console"""
+        """(what to send, what to copy to the PC first). Changes nothing on the console"""
         todo, foreign = [], []
         for to, (_, size, digest) in files.items():
             remote = f"{self.game['folder']}\\{to}"
@@ -88,16 +88,16 @@ class Data:
                 todo.append(to)
             elif found[0]:
                 raise Refused(f"a folder already has the name of the file {to}")
-            elif old and old["a_nous"] and not old["fini"]:         # notre envoi, coupe en route
+            elif old and old["a_nous"] and not old["fini"]:         # our upload, cut on the way
                 todo.append(to)
             elif old and found[1] == old["taille"] and digest == old["empreinte"]:
                 pass
             elif old and old["a_nous"]:
                 todo.append(to)
                 if found[1] != old["taille"] or self.c.digest(remote) != old["empreinte"]:
-                    foreign.append(to)                              # change depuis notre envoi
+                    foreign.append(to)                              # changed since our upload
             elif found[1] == size and self.c.digest(remote) == digest:
-                self.note(to, size, digest, False, True)            # deja la, pareil, mais pas envoye par nous
+                self.note(to, size, digest, False, True)            # already there, identical, but not sent by us
             else:
                 todo.append(to)
                 foreign.append(to)
@@ -117,6 +117,6 @@ class Data:
             self.folder(remote.rpartition("\\")[0])
             if to in foreign:
                 self.c.copy(remote, os.path.join(kept, *to.split("\\")))
-            self.note(to, size, digest, True, False)                # avant l'envoi : s'il est coupe, il sera refait
+            self.note(to, size, digest, True, False)                # before the upload: if it is cut, it will be redone
             self.c.put_file(remote, path, size, digest)
             self.note(to, size, digest, True, True)

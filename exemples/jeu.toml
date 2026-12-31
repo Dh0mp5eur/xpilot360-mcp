@@ -1,12 +1,12 @@
-# Un jeu a essayer. Les chemins partent du dossier de ce fichier ; resultats/ et envois.json s'y creent.
-folder = '\Device\Harddisk0\Partition1\Jeux\MonJeu'     # cree au besoin : verifier le chemin
-name = "essai.xex"                                     # a cote ; jamais default.xex
-xex = "../build-essai/default.xex"
-elf = "../build-essai/default"                         # l'ELF de ce .xex-la
-#data = "../donnees"                                    # facultatif : copie dans folder par xbox_upload
-backup = ["save"]                                      # copies sur le PC avant chaque lancement
+# A game to test. Paths start from this file's folder; resultats/ (results) and envois.json (uploads) are created there.
+folder = '\Device\Harddisk0\Partition1\Jeux\MyGame'     # created if needed: check the path
+name = "test.xex"                                      # alongside the game; never default.xex
+xex = "../build-test/default.xex"
+elf = "../build-test/default"                          # the ELF of that very .xex
+#data = "../data"                                       # optional: copied into folder by xbox_upload
+backup = ["save"]                                      # copied to the PC before each launch
 
-# Facultatif : ecrans a reconnaitre, par une zone qui n'y change jamais (gauche, haut, droite, bas)
+# Optional: screens to recognise (repere = landmark), by an area that never changes (left, top, right, bottom)
 #[repere.menu]
-#image = "reperes/menu.png"
+#image = "landmarks/menu.png"
 #zone = [160, 72, 1120, 190]

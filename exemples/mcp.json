@@ -2,7 +2,7 @@
   "mcpServers": {
     "xpilot360": {
       "command": "python3",
-      "args": ["/chemin/xpilot360-mcp/pc/xpilot.py", "mcp", "/chemin/monjeu/essais/monjeu.toml"],
+      "args": ["/path/xpilot360-mcp/pc/xpilot.py", "mcp", "/path/mygame/tests/mygame.toml"],
       "env": { "XBOX_HOST": "192.0.2.10" }
     }
   }

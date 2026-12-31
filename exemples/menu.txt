@@ -1,6 +1,6 @@
-# Un ordre par ligne
+# One order per line
 attendre 25
-capture depart
+capture start
 appuyer start:120 rien:1500 a:120
 attendre 5
 capture menu

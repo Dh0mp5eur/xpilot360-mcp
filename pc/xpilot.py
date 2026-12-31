@@ -14,9 +14,9 @@ from xbdm import Refused
 
 
 def alone(host):
-    """un seul xpilot a la fois par console : XBDM supporte mal plusieurs connexions"""
+    """only one xpilot at a time per console: XBDM copes badly with several connections"""
     name = "".join(c if c.isalnum() else "_" for c in host)
-    # nom garde depuis la premiere version 2 : ancien et nouveau s'excluent aussi
+    # name kept since the first version 2: old and new also exclude each other
     f = open(os.path.join(tempfile.gettempdir(), f"xpilot360-{os.getuid()}-{name}.verrou"), "w")
     try:
         fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -37,7 +37,7 @@ def main(args):
             server = Server(c, {g["id"]: g for g in games})
             call = server.call
 
-            def locked(name, arguments):        # le temps d'une demande : une session oubliee ne bloque pas les autres
+            def locked(name, arguments):        # for one request only: a forgotten session does not block the others
                 try:
                     with alone(host):
                         return call(name, arguments)

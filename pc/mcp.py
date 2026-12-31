@@ -1,6 +1,6 @@
-"""Serveur MCP (stdio) : l'assistant voit et pilote un jeu d'essai sur la vraie console.
+"""MCP server (stdio): the assistant sees and drives a test game on the real console.
 
-Seuls les jeux donnes au demarrage existent pour lui. Un silence de la console bloque tout jusqu'a xbox_status(reprendre).
+Only the games given at startup exist for it. A silent console blocks everything until xbox_status(reprendre).
 """
 import base64, json, sys, time
 import image, manette, seance
@@ -60,7 +60,7 @@ class Server:
         console.say = lambda *a: self.said.append(" ".join(map(str, a)))
         self.tools = {t["name"]: t for t in tools(games)}
 
-    # --- outils : rendent des morceaux de contenu (texte ou image)
+    # --- tools: return pieces of content (text or picture)
     def pick(self, jeu):
         if jeu is None and len(self.games) == 1:
             return next(iter(self.games.values()))
@@ -101,7 +101,7 @@ class Server:
             s.report["stopped"] = str(e) or repr(e)
             raise
         finally:
-            if s.launched:                  # meme rate : xbox_close doit pouvoir le fermer et lire son journal
+            if s.launched:                  # even if it failed: xbox_close must be able to close it and read its log
                 self.s = s
             s.save()
         return []
@@ -183,7 +183,7 @@ class Server:
             failed = True
             self.said.append(f"REFUSED: {e}")
         except (FileNotFoundError, FileExistsError, PermissionError, IsADirectoryError, NotADirectoryError) as e:
-            failed = True                   # un fichier du PC : la console n'y est pour rien
+            failed = True                   # a file on the PC: the console has nothing to do with it
             self.said.append(f"ERROR ON THE PC: {e}")
         except OSError as e:
             failed = True
@@ -194,7 +194,7 @@ class Server:
         finally:
             if not self.silent:
                 try:
-                    self.c.drop()           # rien ne reste ouvert entre deux demandes
+                    self.c.drop()           # nothing stays open between two requests
                 except OSError:
                     self.c.cut()
         text = "\n".join(self.said) or "done"
@@ -216,7 +216,7 @@ class Server:
             if p["type"] == "number" and not p["minimum"] <= v <= p["maximum"]:
                 raise Refused(f"{k}: from {p['minimum']} to {p['maximum']}")
 
-    # --- protocole : une demande JSON par ligne
+    # --- protocol: one JSON request per line
     def answer(self, q):
         method, p = q.get("method"), q.get("params") or {}
         if method == "initialize":
@@ -248,7 +248,7 @@ class Server:
                 reply = dict(error=dict(code=-32700 if number is None else -32603, message=str(e)))
             except LookupError as e:
                 reply = dict(error=dict(code=-32601, message=f"unknown method: {e}"))
-            except Exception as e:                                      # une erreur de l'outil ne doit pas couper le serveur
+            except Exception as e:                                      # an error in the tool must not stop the server
                 print(repr(e), file=sys.stderr)
                 reply = dict(error=dict(code=-32603, message=repr(e)))
             out.write(json.dumps(dict(jsonrpc="2.0", id=number, **reply)) + "\n")

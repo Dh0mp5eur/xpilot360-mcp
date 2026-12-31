@@ -1,7 +1,7 @@
-"""La console vue du PC : programmes, fichiers, et le jeu d'essai en marche (jeu/xdev_control.h).
+"""The console as seen from the PC: programs, files, and the running test game (jeu/xdev_control.h).
 
-Jamais : effacer, toucher a default.xex, demarrer par-dessus un autre jeu, insister quand la
-console se tait (il ne reessaie, espace, que pendant le changement de programme qu'il a demande).
+Never: delete, touch default.xex, start on top of another game, insist when the console goes
+silent (it only retries, spaced out, during the change of program that it asked for).
 """
 import os, re, struct, time
 import image
@@ -51,7 +51,7 @@ class Console:
         return {k: is_dir for k, (is_dir, _) in self.entries(folder).items()}
 
     def entries(self, folder):
-        """{nom: (dossier ?, taille)}"""
+        """{name: (is a folder, size)}"""
         out = {}
         for l in self.link().lines(f'dirlist name="{folder}"'):
             if m := re.match(r'name="([^"]*)"', l):
@@ -77,18 +77,18 @@ class Console:
         return self.link().digest(path)
 
     def copy(self, path, to):
-        """garde un fichier de la console sur le PC, sans jamais en remplacer un"""
+        """keeps a file of the console on the PC, never replacing one"""
         os.makedirs(os.path.dirname(to), exist_ok=True)
         with open(to, "xb") as f:
             self.link().digest(path, f)
 
     def make(self, folder):
-        """cree un dossier et ceux qui le contiennent, s'ils n'existent pas"""
+        """creates a folder and those that contain it, if they do not exist"""
         try:
             self.entries(folder)
         except Refused:
             parent = folder.rpartition("\\")[0]
-            if parent.count("\\") < 3:      # \\Device\\disque\\partition : ne se cree pas
+            if parent.count("\\") < 3:      # \\Device\\disk\\partition: cannot be created
                 raise
             self.make(parent)
             self.mkdir(folder)
@@ -99,7 +99,7 @@ class Console:
         time.sleep(self.pause / 10)
 
     def put_file(self, path, source, size, digest):
-        """comme put, sans garder le fichier en memoire"""
+        """like put, without holding the file in memory"""
         try:
             with open(source, "rb") as f:
                 self.link().sendfrom(path, f, size)
@@ -110,7 +110,7 @@ class Console:
             raise Refused(f"{base(path)} : differs when read back")
 
     def launch(self, path):
-        """demarre un programme (jamais "cold"), puis l'attend : la console est injoignable un moment"""
+        """starts a program (never "cold"), then waits for it: the console is unreachable for a while"""
         x = self.link()
         x.s.sendall(f'magicboot title="{path}" directory="{path.rpartition(chr(92))[0]}"\r\n'.encode("latin-1"))
         try:
@@ -132,11 +132,11 @@ class Console:
         raise Refused(f"{why} ({now})")
 
     def wait_left(self, path):
-        """le jeu est fini : ou la console est allee d'elle-meme"""
+        """the game is over: where the console went by itself"""
         return self.wait_until(lambda now: now.lower() != path.lower(), "the game did not close")
 
     def default_dashboard(self):
-        """le Default de DashLaunch, seulement pour un jeu qui ne se ferme plus"""
+        """DashLaunch's Default, only for a game that no longer closes"""
         m = re.search(r"(?mi)^[ \t]*Default[ \t]*=[ \t]*Hdd:(\\[^\r\n]+?\.xex)[ \t]*\r?$", self.get(LAUNCH_INI).decode("latin-1"))
         if not m:
             raise Refused("game stuck, and default dashboard unknown: close the game by hand")
@@ -144,7 +144,7 @@ class Console:
 
 
 class Game:
-    """une version d'essai en marche"""
+    """a running test build"""
     KEYS = ("signature", "frames", "shot_want", "shot_done", "address", "bytes", "width", "height", "shot_error", "exit_want", "exit_error")
 
     def __init__(self, console, path, elf):
@@ -165,7 +165,7 @@ class Game:
         return Pad(self.c.link(), self.pad_at).send(steps)
 
     def press_last(self, steps, wait=15):
-        """un appui qui doit fermer le jeu : vrai des qu'autre chose tourne"""
+        """a press that must close the game: true as soon as something else is running"""
         self.check()
         Pad(self.c.link(), self.pad_at).send(steps, wait=False)
         self.c.drop()
@@ -176,7 +176,7 @@ class Game:
                 if not self.c.is_running(self.path):
                     return True
             except OSError:
-                self.c.cut()                # injoignable pendant le changement de programme
+                self.c.cut()                # unreachable while the program changes
         return False
 
     def capture(self, wait=8):
@@ -195,7 +195,7 @@ class Game:
         return b"".join(self.c.link().read(r["address"] + i, min(65536, r["bytes"] - i)) for i in range(0, r["bytes"], 65536))
 
     def rate(self, seconds):
-        """images par seconde, comptees par le jeu ; la connexion est fermee pendant la mesure"""
+        """frames per second, counted by the game; the connection is closed during the measurement"""
         self.check()
         a, t = self.control()["frames"], time.monotonic()
         self.c.drop()
@@ -206,18 +206,18 @@ class Game:
         return ((b - a) % (1 << 32)) / t
 
     def leave(self, wait=5):
-        """le jeu se ferme lui-meme, comme quand on quitte ; sinon la console le ferme. Vrai si la sortie est propre"""
+        """the game closes itself, as when one quits; otherwise the console closes it. True if the exit is clean"""
         self.check()
         want = (self.control()["exit_want"] + 1) % 256
         self.c.link().write(self.at + 48, b"\0")
         end = time.monotonic() + wait
         try:
-            self.c.link().write(self.at + 43, bytes([want]))        # il peut partir avant meme la reponse
+            self.c.link().write(self.at + 43, bytes([want]))        # it may be gone before the reply
             while time.monotonic() < end:
                 time.sleep(self.c.pause / 2)
                 if self.control()["signature"] != b"KYCTL01\0" or not self.c.is_running(self.path):
-                    break                   # la memoire est deja celle d'un autre programme
-        except (OSError, Refused):          # parti, sans doute au milieu d'une reponse
+                    break                   # the memory is already another program's
+        except (OSError, Refused):          # gone, probably in the middle of a reply
             self.c.cut()
         try:
             self.c.wait_left(self.path)

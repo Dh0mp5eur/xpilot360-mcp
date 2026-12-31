@@ -1,6 +1,6 @@
-"""Une seance : sauvegarder, envoyer la version d'essai, la lancer, agir, la fermer, lire son journal.
+"""A session: back up, send the test build, launch it, act, close it, read its log.
 
-Tout est garde dans resultats/<date>/ a cote du .toml du jeu. Le meme code sert aux scenarios et au serveur MCP.
+Everything is kept in resultats/<date>/ next to the game's .toml. The same code serves the scenarios and the MCP server.
 """
 import hashlib, json, os, re, time, tomllib
 import envoi, image
@@ -13,7 +13,7 @@ NEAR, DARK = 12, 3
 
 
 def load(path):
-    """le .toml d'un jeu ; ses chemins partent de son dossier"""
+    """a game's .toml; its paths start from its folder"""
     path = os.path.abspath(path)
     at = os.path.dirname(path)
     with open(path, "rb") as f:
@@ -39,7 +39,7 @@ def load(path):
 
 
 def until(look, press, most, near=NEAR, dark=DARK, pause=time.sleep):
-    """appuie tant que look() (ecart, clarte) est loin ; une image noire s'attend, on n'appuie pas dessus. Rend les appuis"""
+    """presses while look() (difference, brightness) is far off; a black picture is waited out, not pressed on. Returns the presses"""
     presses = blacks = 0
     while True:
         distance, light = look()
@@ -58,7 +58,7 @@ def until(look, press, most, near=NEAR, dark=DARK, pause=time.sleep):
 
 
 def fresh(game, end=""):
-    """un dossier de resultats qui n'existe pas encore"""
+    """a results folder that does not exist yet"""
     path, n = os.path.join(game["results"], time.strftime("%Y%m%d-%H%M%S") + end), 1
     while os.path.exists(path + (f"-{n}" if n > 1 else "")):
         n += 1
@@ -70,7 +70,7 @@ def faults(text):
 
 
 def fetch_log(console, game, out):
-    """copie le journal du jeu dans out ; rend (chemin, texte), ou rien s'il n'y en a pas"""
+    """copies the game's log into out; returns (path, text), or nothing if there is none"""
     folder, log = game["folder"], os.path.splitext(game["name"])[0] + ".log"
     if log.lower() not in {k.lower() for k in console.listing(folder)}:
         return None
@@ -91,7 +91,7 @@ class Seance:
         self.looks = 0
 
     def open(self, resume=False):
-        """resume : reprendre la version d'essai si elle tourne deja"""
+        """resume: pick up the test build if it is already running"""
         say, xex = self.c.say, self._program()
         now = self.c.running()
         if resume and now.lower() == self.remote.lower():
@@ -107,7 +107,7 @@ class Seance:
         self.g = Game(self.c, self.remote, self.game["elf"])
 
     def upload(self):
-        """le programme d'essai et les donnees, sans rien lancer"""
+        """the test program and the data, launching nothing"""
         xex = self._program()
         files = envoi.local(self.game, self.c.say) if self.game.get("data") else {}
         self._free(self.c.running())
@@ -157,7 +157,7 @@ class Seance:
             say(f"{name} did not come from this tool: old one kept in {kept}")
         say("backup, files:", self._backup(folder, self.game["backup"], os.path.join(self.out, "avant")))
         if old != digest:
-            with open(self.game["records"], "w") as f:      # avant l'envoi : un envoi coupe reste reconnu ici
+            with open(self.game["records"], "w") as f:      # before the upload: a cut upload is still recognised here
                 json.dump(sorted({*known, digest}), f)
             self.c.put(self.remote, xex)
             say("sent and read back:", name)
@@ -202,7 +202,7 @@ class Seance:
             raise Refused("the game should have closed, it is still running")
 
     def picture(self, name):
-        """(image, chemin du PNG) ; ne remplace jamais une image deja prise"""
+        """(picture, path of the PNG); never replaces a picture already taken"""
         if not NAME.fullmatch(name):
             raise Refused("picture name: letters, digits, - and _")
         im, path, n = image.untile(self.game_on().capture()), os.path.join(self.out, name + ".png"), 1
@@ -245,7 +245,7 @@ class Seance:
         return r
 
     def close(self):
-        """ferme le jeu s'il tourne encore, attend le tableau de bord, prend le journal"""
+        """closes the game if it is still running, waits for the dashboard, takes the log"""
         if self.launched and not self.closed:
             if self.c.is_running(self.remote):
                 try:
@@ -273,7 +273,7 @@ class Seance:
                 json.dump(self.report, f, indent=1, ensure_ascii=False)
 
 
-# --- scenarios : un ordre par ligne, # pour les remarques
+# --- scenarios: one order per line, # for comments
 ORDERS = """attendre 20 | appuyer droite:120 rien:300 a:120 | capture menu | mesurer 10
 jusqua menu 6 a:120   press until the screen [repere.menu] of the .toml, 6 times at most
 verifier menu         fail if this is not that screen
@@ -310,7 +310,7 @@ def scenario(text, marks=None):
 
 
 def run(console, game, steps, out=None):
-    """un scenario entier ; rend le rapport, ne leve rien pour ce que la console refuse"""
+    """a whole scenario; returns the report, raises nothing for what the console refuses"""
     s = Seance(console, game, out)
     r = s.report
     try:

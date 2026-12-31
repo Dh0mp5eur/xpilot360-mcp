@@ -1,4 +1,4 @@
-"""Les appuis : texte -> message, puis boite aux lettres du jeu (jeu/xdev_pad.h).
+"""Controller presses: text -> message, then the game's mailbox (jeu/xdev_pad.h).
 
 One step: <buttons joined by +>:<milliseconds>. Buttons: a b x y lb rb start back l3 r3 haut bas gauche droite rien,
 lt= rt= (0 to 255), lx= ly= rx= ry= (-32768 to 32767). 32 steps of 10 s at most. Example: "droite:120 rien:300 rt=255+lx=-20000:2000"
@@ -60,7 +60,7 @@ class Pad:
         if self.x.read(self.addr + STEPS, len(body)) != body or self.x.read(self.addr + 20, 12) != head:
             raise Refused("read-back differs: message not triggered")
         number = st["send"] % 255 + 1
-        self.x.write(self.addr + 11, bytes([number]))          # un seul octet : tout ou rien
+        self.x.write(self.addr + 11, bytes([number]))          # a single byte: all or nothing
         total = sum(struct.unpack(">I", s[:4])[0] for s in steps) / 1000
         end = time.monotonic() + total + 5
         while wait:
