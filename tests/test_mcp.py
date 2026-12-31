@@ -35,7 +35,7 @@ def t_protocol(port):
     c.p.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n')          # never answered
     assert c.ask("ping")["result"] == {} and c.ask("zut")["error"]["code"] == -32601 and c.raw("pas du json")["error"]["code"] == -32700
     names = {t["name"]: t for t in c.ask("tools/list")["result"]["tools"]}
-    assert len(names) == 7 and names["xbox_lancer"]["inputSchema"]["properties"]["jeu"]["enum"] == ["autre", "jeu"], names
+    assert len(names) == 8 and names["xbox_lancer"]["inputSchema"]["properties"]["jeu"]["enum"] == ["autre", "jeu"], names
     for name, a, why in (("xbox_lancer", {}, "jeu a preciser"), ("xbox_lancer", dict(jeu="/etc"), "jeu a preciser"), ("xbox_appuyer", {}, "il manque"),
                          ("xbox_appuyer", dict(touches="danse:5"), "touche inconnue"), ("xbox_appuyer", dict(touches="a:5"), "aucune seance"),
                          ("xbox_capture", dict(nom=5), "attendu"), ("xbox_mesurer", dict(secondes=9999), "de 1 a"), ("xbox_etat", dict(x=1), "argument inconnu"), ("rm", {}, "outil inconnu")):
@@ -64,6 +64,19 @@ def t_crash(port):
     k, c = Fake(port, crash_after=2.5), Client(port); assert c.tool("xbox_lancer")[0]; time.sleep(2.5)
     ok, text, _ = c.tool("xbox_capture"); assert not ok and "ne tourne plus" in text, text
     ok, text, _ = c.tool("xbox_fermer"); assert ok and "PLANTAGE" in text and "[fault] at 82000000" in text, text
+    c.end(); k.end()
+
+def t_log(port):
+    k, c = Fake(port), Client(port)
+    ok, text, _ = c.tool("xbox_log"); assert not ok and "pas de journal" in text, text
+    k.files[D + "\\essai.log"] = b"un\nDeux\n[fault] no handler\n[fault] at 82000000\ndeux encore\n"             # no session: left by another one
+    ok, text, _ = c.tool("xbox_log", lignes=1); assert ok and "PLANTAGE, 1 " in text and "1 lignes sur 5" in text and text.endswith("deux encore"), text
+    path = text.split()[2]; assert open(path, "rb").read() == k.files[D + "\\essai.log"], path
+    ok, text, _ = c.tool("xbox_log", chercher="DEUX"); assert ok and "2 lignes sur 2" in text and "\nDeux\ndeux encore" in text, text
+    ok, text, _ = c.tool("xbox_log", chercher="rien de tel"); assert ok and "0 lignes sur 0" in text, text
+    assert not k.boots and not k.sent and c.tool("xbox_lancer")[0]
+    ok, text, _ = c.tool("xbox_log"); assert ok and "started" in text and "-log/" not in text, text                # in the session's own folder
+    ok, text, _ = c.tool("xbox_fermer"); assert ok and "exit: status 0" in text, text
     c.end(); k.end()
 
 def t_silence(port):

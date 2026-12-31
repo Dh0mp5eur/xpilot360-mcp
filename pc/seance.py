@@ -55,6 +55,22 @@ def until(look, press, most, near=NEAR, dark=DARK, pause=time.sleep):
         pause(1.5)
 
 
+def faults(text):
+    return [l for l in text.splitlines() if "[fault]" in l and "no handler" not in l]
+
+
+def fetch_log(console, game, out):
+    """copie le journal du jeu dans out ; rend (chemin, texte), ou rien s'il n'y en a pas"""
+    folder, log = game["folder"], os.path.splitext(game["name"])[0] + ".log"
+    if log.lower() not in {k.lower() for k in console.listing(folder)}:
+        return None
+    data, path = console.get(f"{folder}\\{log}"), os.path.join(out, log)
+    os.makedirs(out, exist_ok=True)
+    with open(path, "wb") as f:
+        f.write(data)
+    return path, data.decode("latin-1")
+
+
 class Seance:
     def __init__(self, console, game, out=None):
         self.c, self.game, self.g = console, game, None
@@ -198,15 +214,12 @@ class Seance:
             self._log()
 
     def _log(self):
-        folder, log = self.game["folder"], os.path.splitext(self.game["name"])[0] + ".log"
-        if log.lower() not in {k.lower() for k in self.c.listing(folder)}:
+        if not (got := fetch_log(self.c, self.game, self.out)):
             return
-        text = self.c.get(f"{folder}\\{log}")
-        with open(os.path.join(self.out, log), "wb") as f:
-            f.write(text)
-        bad = [l for l in text.decode("latin-1").splitlines() if "[fault]" in l and "no handler" not in l]
-        self.report["plantage"], self.report["journal"] = bad[:20], os.path.join(self.out, log)
-        self.c.say("journal :", log, "- PLANTAGE" if bad else "- pas de plantage note")
+        path, text = got
+        bad = faults(text)
+        self.report["plantage"], self.report["journal"] = bad[:20], path
+        self.c.say("journal :", os.path.basename(path), "- PLANTAGE" if bad else "- pas de plantage note")
 
     def save(self):
         if os.path.isdir(self.out):

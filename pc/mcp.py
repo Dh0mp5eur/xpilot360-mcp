@@ -2,7 +2,7 @@
 
 Seuls les jeux donnes au demarrage existent pour lui. Un silence de la console bloque tout jusqu'a xbox_etat(reprendre).
 """
-import base64, json, sys, time
+import base64, json, os, sys, time
 import image, manette, seance
 from xbdm import Refused
 
@@ -43,6 +43,10 @@ def tools(games):
              inputSchema=_obj(secondes=_num(1, 120, "duree, 10 par defaut")), annotations=dict(readOnlyHint=True)),
         dict(name="xbox_fermer", description="Ferme le jeu proprement, attend le tableau de bord, rend la fin du journal et les plantages notes.",
              inputSchema=_obj()),
+        dict(name="xbox_log", description="Copie le journal du jeu sur le PC, meme sans seance ; rend les plantages notes et la fin du journal, "
+             "ou les dernieres lignes qui contiennent un texte. Pendant que le jeu tourne, la console peut le refuser ou n'en donner que le debut.",
+             inputSchema=_obj(chercher=text("ne garder que les lignes qui contiennent ce texte (majuscules ou non)"),
+                              lignes=_num(1, 400, "lignes rendues, 40 par defaut"), jeu=jeu), annotations=dict(readOnlyHint=True)),
         dict(name="xbox_scenario", description="Un essai entier et repetable : lance, joue le scenario, ferme, rend le rapport. Un ordre par ligne :\n" + seance.ORDERS,
              inputSchema=_obj(["scenario"], scenario=text("les ordres"), jeu=jeu)),
     ]
@@ -124,6 +128,21 @@ class Server:
             with open(path, encoding="latin-1") as f:
                 tail = f.read().splitlines()[-40:]
             self.c.say(f"fin du journal ({path}) :\n" + "\n".join(tail))
+        return []
+
+    def xbox_log(self, chercher="", lignes=40, jeu=None):
+        mine = self.s and jeu in (None, self.s.game["id"])
+        game = self.s.game if mine else self.pick(jeu)
+        got = seance.fetch_log(self.c, game, self.s.out if mine else os.path.join(game["results"], time.strftime("%Y%m%d-%H%M%S-log")))
+        if not got:
+            raise Refused("pas de journal sur la console")
+        path, text = got
+        kept, bad = [l for l in text.splitlines() if chercher.lower() in l.lower()], seance.faults(text)
+        self.c.say(f"journal : {path}", f"- PLANTAGE, {len(bad)} lignes" if bad else "- pas de plantage note")
+        for l in bad[:20]:
+            self.c.say(l)
+        shown = kept[-int(lignes):]
+        self.c.say(f"{len(shown)} lignes sur {len(kept)}" + (f" qui contiennent « {chercher} »" if chercher else "") + " :\n" + "\n".join(shown))
         return []
 
     def xbox_scenario(self, scenario, jeu=None):
