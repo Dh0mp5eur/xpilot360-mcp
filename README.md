@@ -23,7 +23,7 @@ Git: it contains the console's address).
 | `xbox_until` | presses until a known screen appears, returns the picture |
 | `xbox_verify` | says whether this is a known screen, returns the picture |
 | `xbox_measure` | frames per second |
-| `xbox_close` | closes the game, returns the log and the crashes |
+| `xbox_close` | closes the game, returns the log, the crashes and the path of the recorded scenario |
 | `xbox_log` | copies the log to the PC at any time, even without a session; returns the end of it, or the lines that contain a given text |
 | `xbox_run_scenario` | a whole test run, repeatable |
 
@@ -49,6 +49,22 @@ Tool arguments:
 | `lines` | `xbox_log` | number of lines returned, 40 by default |
 | `scenario` | `xbox_run_scenario` | the orders of the scenario |
 | `resume` | `xbox_status` | resume after the console went silent, only once the user has looked at the screen |
+
+## Recording a session
+
+What succeeds during a session (`xbox_press`, `xbox_screenshot`, `xbox_until`, `xbox_verify`, `xbox_measure`) is written as a
+scenario in `results/<date>/scenario.txt`, to replay with `xbox_run_scenario` or `pc/xpilot.py run`. The file is rewritten after
+every order, so it is there even if the console goes silent or the server stops; `xbox_close` gives its path. No order, no file.
+
+- **Waits**: the time really passed since the last order noted, the assistant's thinking included, cut at 30 s (the real time is
+  then given in a comment: raise the value by hand if a loading needs it). A `wait` that was asked for is never shortened. A
+  replay is therefore slower than needed, and can only be too fast after a long silence in the session.
+- The picture returned by `xbox_press` becomes `capture view`.
+- A refused order is not noted. Two things are left as comments: an `xbox_until` that gave up (its presses are **not** replayed,
+  so the replay may diverge) and an `xbox_verify` that answered no.
+- A press after which the game is found closed becomes `press_last`; if the log shows a crash, it becomes a comment. A game
+  closed by hand just after a press is taken to have been closed by that press.
+- A session picked up on a running game says so at the top: its scenario does not start from the beginning.
 
 ## Adding it to a port
 
@@ -106,7 +122,7 @@ A landmark is a screen to recognise, by an area of it that never changes.
 |---|---|
 | `game/` | two C files added to the test build (`--wrap`): not a line of the game to change |
 | `pc/` | the MCP server and the command line, connected to the console through XBDM (port 730) |
-| `tests/run.sh` | everything on the PC: the game-side code in PowerPC under `qemu`, against a fake console (30 s; run it on its own, it depends on timing) |
+| `tests/run.sh` | everything on the PC: the game-side code in PowerPC under `qemu`, against a fake console (45 s; run it on its own, it depends on timing) |
 | `examples/` | a game's description file, a scenario, the MCP server configuration |
 
 You need: a console that runs unsigned code, with the Xbdm plugin and Aurora or Omni360; a game made with xSDK that reads the
@@ -133,6 +149,8 @@ run by hand, Aurora as the starting point, the effect of the triggers in game, a
 with a console that was unreachable before the launch).
 
 Version 4.1.0 adds `xbox_until` and `xbox_verify`: tested only against the fake console, **not tried on a real console**.
+
+Version 4.2.0 records a session as a scenario: tested only against the fake console, **not tried on a real console**.
 
 ## Coming from version 3
 

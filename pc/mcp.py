@@ -2,9 +2,10 @@
 
 Only the games given at startup exist for it. A silent console blocks everything until xbox_status(resume).
 """
-import base64, json, sys, time
+import base64, json, os, sys, time
 import image, pad, session
-from xbdm import Refused
+from record import Record
+from xbdm import Lost, Refused
 
 VERSIONS = ("2024-11-05", "2025-03-26", "2025-06-18")
 KEYS = pad.__doc__.split("\n\n")[1].replace("\n", " ")
@@ -14,6 +15,7 @@ To reach or check a screen named in the game's .toml, use xbox_until and xbox_ve
 Tell the user before xbox_upload, xbox_launch or xbox_run_scenario: they may be using the console.
 A picture shows what the game computed, not the HDMI output or the sound: the user judges those two.
 A capture stops the game for about 0.2 s: take none during xbox_measure.
+What succeeds during a session is written as a scenario; xbox_close gives its path.
 If the console goes silent: do not insist, ask the user to look at the screen."""
 
 
@@ -53,7 +55,8 @@ def tools(games):
              inputSchema=_obj(["screen"], screen=screen), annotations=dict(readOnlyHint=True)),
         dict(name="xbox_measure", description="Counts the game's frames per second, without slowing it down.",
              inputSchema=_obj(seconds=_num(1, 120, "duration, 10 by default")), annotations=dict(readOnlyHint=True)),
-        dict(name="xbox_close", description="Closes the game cleanly, waits for the dashboard, returns the end of the log and the crashes noted.",
+        dict(name="xbox_close", description="Closes the game cleanly, waits for the dashboard, returns the end of the log and the crashes noted, "
+             "and the path of the scenario written from the session.",
              inputSchema=_obj()),
         dict(name="xbox_log", description="Copies the game's log to the PC, even without a session; returns the crashes noted and the end of the log, "
              "or the last lines that contain a text. While the game is running, the console may refuse it or give only the start.",
@@ -67,6 +70,7 @@ def tools(games):
 class Server:
     def __init__(self, console, games):
         self.c, self.games, self.s, self.silent, self.said = console, games, None, None, []
+        self.rec = None                     # the scenario written from the session
         console.say = lambda *a: self.said.append(" ".join(map(str, a)))
         self.tools = {t["name"]: t for t in tools(games)}
 
@@ -88,7 +92,9 @@ class Server:
         if wait:
             self.c.drop()
             time.sleep(wait)
+        start = time.monotonic()
         im, _ = s.capture(name)
+        self.rec.order(f"capture {name}", start, wait)
         return self.picture(im)
 
     @staticmethod
@@ -108,6 +114,7 @@ class Server:
         self.c.say("running:", self.c.running())
         if self.s and not self.c.is_running(self.s.remote):
             self.c.say("the session's game is no longer running: xbox_close will fetch its log")
+            self.rec.gone()
         self.c.say("session:", self.s.game["id"] if self.s else "none", "- known games:", ", ".join(sorted(self.games)))
         return []
 
@@ -123,6 +130,7 @@ class Server:
         finally:
             if s.launched:                  # even if it failed: xbox_close must be able to close it and read its log
                 self.s = s
+                self.rec = Record(os.path.join(s.out, "scenario.txt"), s.game["id"], s.report.get("resumed"), self.c.say)
             s.save()
         return []
 
@@ -141,7 +149,14 @@ class Server:
 
     def xbox_press(self, buttons, wait=0.5, image=True):
         steps = pad.parse(buttons)
-        self.live().press(steps)
+        s, start, text = self.live(), time.monotonic(), " ".join(buttons.split())
+        try:
+            s.press(steps)
+        except (OSError, Refused):
+            if s.g and s.g.played:
+                self.rec.doubt(text, start)
+            raise
+        self.rec.press(text, start)
         return self.shown("view", wait) if image else []
 
     def xbox_screenshot(self, name="view", wait=0):
@@ -150,31 +165,55 @@ class Server:
     def xbox_until(self, screen, buttons, most):
         steps, s = pad.parse(buttons), self.live()
         s.mark(screen)
-        s.seen = None
+        s.seen, s.rounds = None, 0
+        start = time.monotonic()
         try:
             s.until(screen, most, steps)
-        except Refused as e:
+            self.rec.order(f"until {screen} {most} {' '.join(buttons.split())}", start)
+        except (OSError, Refused) as e:
+            if s.rounds:
+                self.rec.comment(f"refused, not replayed: until {screen} (rounds of presses made in the session: {s.rounds})")
+            if isinstance(e, OSError):
+                raise
             if s.seen:                      # shows where the game ended up
                 e.content = self.judged(s)
             raise
         return self.judged(s)
 
     def xbox_verify(self, screen):
-        s = self.live()
+        s, start = self.live(), time.monotonic()
         why = s.mismatch(screen)            # "no" is an answer, not an error
+        if why:                             # but replayed, it would fail
+            self.rec.comment(f"verify {screen} answered no, not replayed")
+        else:
+            self.rec.order(f"verify {screen}", start)
         self.c.say(why or f"screen {screen} recognised")
         return self.judged(s)
 
     def xbox_measure(self, seconds=10):
-        self.live().measure(seconds)
+        s, start = self.live(), time.monotonic()
+        s.measure(seconds)
+        self.rec.order(f"measure {max(1, round(seconds, 1)):g}", start)
         return []
 
     def xbox_close(self):
         s = self.live()
+        if not s.closed:
+            if self.c.is_running(s.remote):
+                self.rec.alive()
+            else:
+                self.rec.gone()
         s.close()
+        if s.report.get("crash"):
+            self.rec.crashed()
+        if self.rec.orders:
+            s.report["scenario"] = self.rec.path
+            self.c.say("scenario:", self.rec.path)
+        else:
+            self.c.say("no scenario: no order succeeded")
         s.report["ok"] = not s.report.get("crash")
         s.save()
-        self.s = None
+        self.s = self.rec = None
         for l in s.report.get("crash", []):
             self.c.say(l)
         if path := s.report.get("log"):
@@ -219,6 +258,8 @@ class Server:
             content = getattr(self, name)(**arguments)
         except Refused as e:
             failed, content = True, getattr(e, "content", [])
+            if isinstance(e, Lost) and self.rec:
+                self.rec.gone()
             self.said.append(f"REFUSED: {e}")
         except (FileNotFoundError, FileExistsError, PermissionError, IsADirectoryError, NotADirectoryError) as e:
             failed = True                   # a file on the PC: the console has nothing to do with it
@@ -260,7 +301,7 @@ class Server:
         if method == "initialize":
             asked = p.get("protocolVersion")
             return dict(protocolVersion=asked if asked in VERSIONS else VERSIONS[-1], capabilities=dict(tools={}),
-                        serverInfo=dict(name="xpilot360-mcp", version="4.1.0"), instructions=INSTRUCTIONS)
+                        serverInfo=dict(name="xpilot360-mcp", version="4.2.0"), instructions=INSTRUCTIONS)
         if method == "ping":
             return {}
         if method == "tools/list":

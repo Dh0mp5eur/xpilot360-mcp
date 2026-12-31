@@ -23,7 +23,7 @@ Une fois le jeu préparé (partie suivante), copier `examples/mcp.json` en `.mcp
 | `xbox_until` | appuie jusqu'à voir un écran connu, rend l'image |
 | `xbox_verify` | dit si c'est bien un écran connu, rend l'image |
 | `xbox_measure` | images par seconde |
-| `xbox_close` | ferme le jeu, rend le journal et les plantages |
+| `xbox_close` | ferme le jeu, rend le journal, les plantages et le chemin du scénario enregistré |
 | `xbox_log` | copie le journal sur le PC à tout moment, même sans séance ; rend la fin, ou les lignes qui contiennent un texte |
 | `xbox_run_scenario` | un essai entier, répétable |
 
@@ -35,6 +35,23 @@ différent est une réponse et non une erreur, et `xbox_until` rend la dernière
 
 Arguments : `screen` est le nom du repère ; `xbox_until` demande aussi `buttons` (une série d'appuis, par exemple `a:120`) et
 `most` (nombre maximal de séries, de 0 à 99).
+
+## Enregistrer une séance
+
+Ce qui réussit pendant une séance (`xbox_press`, `xbox_screenshot`, `xbox_until`, `xbox_verify`, `xbox_measure`) est écrit en
+scénario dans `results/<date>/scenario.txt`, à rejouer avec `xbox_run_scenario` ou `pc/xpilot.py run`. Le fichier est réécrit
+après chaque ordre : il est là même si la console se tait ou si le serveur s'arrête ; `xbox_close` donne son chemin. Sans ordre
+réussi, pas de fichier.
+
+- **Attentes** : le temps réellement passé depuis le dernier ordre noté, réflexion de l'assistant comprise, coupé à 30 s (le temps
+  réel est alors donné en remarque : remonter la valeur à la main si un chargement l'exige). Une attente demandée (`wait`) n'est
+  jamais raccourcie. Un rejeu est donc plus lent que nécessaire, et ne risque d'aller trop vite qu'après un long silence dans la séance.
+- L'image rendue par `xbox_press` devient `capture view`.
+- Un ordre refusé n'est pas noté. Deux cas restent en remarque : un `xbox_until` qui a abandonné (ses appuis ne sont **pas**
+  rejoués, le rejeu peut donc diverger) et un `xbox_verify` qui a répondu non.
+- Un appui après lequel le jeu est trouvé fermé devient `press_last` ; si le journal montre un plantage, il passe en remarque. Un
+  jeu fermé à la main juste après un appui est considéré comme fermé par cet appui.
+- Une séance reprise sur un jeu déjà lancé le dit en tête : son scénario ne part pas du début.
 
 ## Ajouter à un portage
 
@@ -90,7 +107,7 @@ Un repère (`landmark`) est un écran à reconnaître, par une zone qui n'y chan
 |---|---|
 | `game/` | deux fichiers C ajoutés à la version d'essai (`--wrap`) : aucune ligne du jeu à changer |
 | `pc/` | le serveur MCP et la ligne de commande, reliés à la console par XBDM (port 730) |
-| `tests/run.sh` | tout sur le PC : le code du jeu en PowerPC sous `qemu`, devant une fausse console (30 s ; à lancer seul, il dépend du temps) |
+| `tests/run.sh` | tout sur le PC : le code du jeu en PowerPC sous `qemu`, devant une fausse console (45 s ; à lancer seul, il dépend du temps) |
 | `examples/` | fiche d'un jeu, scénario, réglage du serveur MCP |
 
 Il faut : une console qui exécute du code non signé, avec le greffon Xbdm et Aurora ou Omni360 ; un jeu fait avec xSDK, qui lit la
@@ -116,6 +133,8 @@ programme PC lancé à la main, Aurora comme point de départ, l'effet des gâch
 (vu seulement avec une console injoignable avant le lancement).
 
 La version 4.1.0 ajoute `xbox_until` et `xbox_verify` : essayés seulement avec la fausse console, **pas sur la vraie console**.
+
+La version 4.2.0 enregistre une séance en scénario : essayée seulement avec la fausse console, **pas sur la vraie console**.
 
 ## Venir de la version 3
 

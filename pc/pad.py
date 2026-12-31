@@ -41,7 +41,7 @@ def parse(text):
 
 class Pad:
     def __init__(self, x, addr):
-        self.x, self.addr = x, addr
+        self.x, self.addr, self.triggered = x, addr, False
         if self.state()["signature"] != b"KYPAD01\0":
             raise Refused("mailbox absent: another game, or another build than this ELF. Nothing was written")
 
@@ -60,6 +60,7 @@ class Pad:
         if self.x.read(self.addr + STEPS, len(body)) != body or self.x.read(self.addr + 20, 12) != head:
             raise Refused("read-back differs: message not triggered")
         number = st["send"] % 255 + 1
+        self.triggered = True
         self.x.write(self.addr + 11, bytes([number]))          # a single byte: all or nothing
         total = sum(struct.unpack(">I", s[:4])[0] for s in steps) / 1000
         end = time.monotonic() + total + 5

@@ -118,6 +118,23 @@ def t_until(i):
     except xbdm.Refused: return
     raise AssertionError("never ends")
 
+def t_record(i):
+    import record
+    path = os.path.join(tempfile.mkdtemp(dir=sys.argv[1]), "s.txt"); now = [1000.0]; real = record.time.monotonic
+    record.time = type("T", (), dict(monotonic=staticmethod(lambda: now[0])))
+    try:
+        r = record.Record(path, "g", False, print)
+        def later(s): now[0] += s; return now[0]
+        r.doubt("a:5", later(3)); assert not os.path.exists(path)
+        r.order("capture a", later(21.5)); r.order("capture b", later(.4)); r.order("capture c", later(212)); r.order("capture d", later(48), 45)
+        r.order("capture e", later(2), 5); r.doubt("b:5", later(9)); r.order("measure 10", later(1))
+        got = open(path).read().splitlines()[1:]
+    finally:
+        record.time = __import__("time")
+    assert got == ["wait 24.5   # before the first order", "capture a", "capture b", "wait 30   # real time: 212 s", "capture c",
+                   "wait 45   # real time: 48 s", "capture d", "wait 5", "capture e", "wait 10", "measure 10"], got
+    session.scenario("\n".join(got))
+
 def t_scenario(i):
     for bad in ("", "dance", "wait x", "wait 601", "capture ../a", "press zz:5", "until menu a:120", "until menu 3 zz:9", "verify", "measure 0"):
         try: session.scenario(bad)

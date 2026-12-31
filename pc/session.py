@@ -242,7 +242,12 @@ class Session:
         return f"this is not the screen {screen} (difference {d:.0f})" if d > NEAR else None
 
     def until(self, screen, most, steps):
-        n = until(lambda: self.look(screen), lambda: self.press(steps), most)
+        self.rounds = 0                     # presses made, known even if the screen never comes
+
+        def press():
+            self.press(steps)
+            self.rounds += 1
+        n = until(lambda: self.look(screen), press, most)
         self.c.say("screen", screen, "reached, presses made:", n)
 
     def verify(self, screen):

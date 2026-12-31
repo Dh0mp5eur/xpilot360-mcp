@@ -1,8 +1,9 @@
 """test_mcp.py <folder with guest>: the real server, spoken to over stdio, in front of the fake console."""
-import base64, io, json, os, subprocess, sys, tempfile, time
+import base64, glob, io, json, os, subprocess, sys, tempfile, time
 from concurrent.futures import ThreadPoolExecutor
 from PIL import Image
 from fake_console import D, Fake, GUEST, OMNI, XEX
+import session                    # pc/ is on the path since fake_console
 XPILOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../pc/xpilot.py")
 
 
@@ -178,6 +179,92 @@ def t_locked(port):
     with open(f"{c.tmp}/xpilot360-{os.getuid()}-127_0_0_1.lock", "w") as f:
         fcntl.flock(f, fcntl.LOCK_EX); ok, text, _ = c.tool("xbox_status"); assert not ok and "another xpilot" in text, text
     assert c.tool("xbox_status")[0]; c.end(); k.end()
+
+def noted(text):
+    """the scenario named by xbox_close: its path, its lines, the orders read back"""
+    path = text.split("scenario: ")[1].split("\n")[0]
+    body = open(path, encoding="utf-8").read()
+    return path, body, session.scenario(body, dict(black=1, white=1))
+
+def marked(port):
+    """a session on a game with two landmarks"""
+    k, c = Fake(port), Client(port); c.end(); tmp = c.tmp
+    for name in ("black", "white"): Image.new("RGB", (1280, 720), name).save(f"{tmp}/{name}.png")
+    with open(tmp + "/game.toml", "a") as f:
+        for name in ("black", "white"): f.write(f'[landmark.{name}]\nimage = "{name}.png"\nzone = [0, 0, 1280, 720]\n')
+    c = Client(port, at=tmp); assert c.tool("xbox_launch")[0]
+    return k, c, tmp
+
+def t_record(port):
+    k, c, tmp = marked(port)
+    def on_disk(): p, = glob.glob(tmp + "/results/*/scenario.txt"); return open(p).read()
+    assert not glob.glob(tmp + "/results/*/scenario.txt")                                    # nothing noted yet
+    assert c.tool("xbox_press", buttons="right:120   none:50")[0] and "press right:120 none:50\n" in on_disk()      # as it goes
+    assert not c.tool("xbox_press", buttons="dance:5")[0] and not c.tool("xbox_screenshot", name="../no")[0]
+    assert c.tool("xbox_press", buttons="a:100", image=False)[0]
+    assert c.tool("xbox_screenshot", name="one", wait=1.2)[0]
+    assert c.tool("xbox_until", screen="black", buttons="a:50", most=2)[0]
+    assert c.tool("xbox_verify", screen="black")[0] and c.tool("xbox_verify", screen="white")[0]
+    assert c.tool("xbox_measure", seconds=1)[0]
+    ok, text, _ = c.tool("xbox_close"); assert ok, text
+    path, body, steps = noted(text)
+    assert [o for o, _ in steps if o != "wait"] == ["press", "capture", "press", "capture", "until", "verify", "measure"], body
+    assert "dance" not in body and "../no" not in body and "press_last" not in body and "RESUMED" not in body, body
+    assert "# verify white answered no" in body, body
+    assert steps[[v for _, v in steps].index("one") - 1][1] >= 1.2, body                        # the wait asked for, at least
+    assert json.load(open(os.path.dirname(path) + "/report.json"))["scenario"] == path
+    env = dict(os.environ, XBOX_HOST="127.0.0.1", XBOX_PORT=str(port), XPILOT_PAUSE=".1", TMPDIR=tmp)
+    r = subprocess.run([sys.executable, XPILOT, "run", tmp + "/game.toml", path], env=env, capture_output=True, text=True)
+    assert r.returncode == 0 and "PASSED" in r.stdout, r
+    c.end(); k.end()
+
+def t_record_refused(port):      # an until that gives up: its presses are only mentioned
+    k, c, tmp = marked(port); assert c.tool("xbox_screenshot", name="a")[0]
+    assert not c.tool("xbox_until", screen="white", buttons="b:50", most=1)[0]
+    ok, text, _ = c.tool("xbox_close"); body = noted(text)[1]; assert ok, text
+    assert "# refused, not replayed: until white (rounds of presses made in the session: 1)" in body and "\nuntil" not in body and "b:50" not in body, body
+    c.end(); k.end()
+
+def t_record_resumed(port):
+    k, c = Fake(port), Client(port); assert c.tool("xbox_launch")[0]; c.end()
+    c = Client(port, at=c.tmp); assert "picked up" in c.tool("xbox_launch")[1]
+    ok, text, _ = c.tool("xbox_close"); assert ok and "no scenario" in text, text             # no order, no file
+    assert c.tool("xbox_launch")[0]; c.end(); c = Client(port, at=c.tmp); assert "picked up" in c.tool("xbox_launch")[1]
+    assert c.tool("xbox_screenshot")[0]
+    ok, text, _ = c.tool("xbox_close"); body = noted(text)[1]; assert ok and "RESUMED" in body and "NOT start from the beginning" in body, body
+    c.end(); k.end()
+
+def t_record_quit(port):          # the press that quits gets no answer from the fake console: known only later
+    k, c = Fake(port), Client(port); assert c.tool("xbox_launch")[0] and c.tool("xbox_screenshot", name="a")[0]
+    ok, text, _ = c.tool("xbox_press", buttons="y+back:300"); assert not ok, text
+    p, = glob.glob(c.tmp + "/results/*/scenario.txt"); body = open(p).read()
+    assert "# press not confirmed" in body and "\npress" not in body, body
+    time.sleep(1); assert c.tool("xbox_status", resume=True)[0] and "\npress_last y+back:300\n" in open(p).read(), open(p).read()
+    ok, text, _ = c.tool("xbox_close"); assert ok, text
+    body = noted(text)[1]; assert "not confirmed" not in body, body
+    ok, text, _ = c.tool("xbox_run_scenario", scenario=body); assert ok and "PASSED" in text and "closed_by_scenario" in text, text
+    c.end(); k.end()
+
+def t_record_gone(port):          # a press answered, then the game found closed: by itself, or by a crash
+    k, c = Fake(port), Client(port); assert c.tool("xbox_launch")[0]
+    assert c.tool("xbox_press", buttons="a:100", image=False)[0]; k.game.kill(); time.sleep(1)
+    ok, text, _ = c.tool("xbox_screenshot"); assert not ok and "no longer running" in text, text
+    ok, text, _ = c.tool("xbox_close"); body = noted(text)[1]; assert ok and "\npress_last a:100\n" in body, body
+    assert c.tool("xbox_launch")[0] and c.tool("xbox_screenshot", name="c")[0] and c.tool("xbox_press", buttons="b:100", image=False)[0]; k.crash(); time.sleep(1)
+    ok, text, _ = c.tool("xbox_close"); assert ok and "CRASH" in text, text
+    body = noted(text)[1]; assert "\npress" not in body and "# the game crashed after this press: press b:100\n" in body, body
+    c.end(); k.end()
+
+def t_record_silence(port):
+    k, c = Fake(port), Client(port); assert c.tool("xbox_launch")[0] and c.tool("xbox_screenshot", name="a")[0]
+    k.l.close()
+    ok, text, _ = c.tool("xbox_screenshot", name="b")
+    if ok: ok, text, _ = c.tool("xbox_screenshot", name="c")        # the accept() already waiting took one more
+    assert not ok and "SILENCE" in text, text
+    ok, text, _ = c.tool("xbox_press", buttons="a:50"); assert not ok, text
+    c.p.kill(); c.p.wait()                                           # the server stops: the file is there
+    p, = glob.glob(c.tmp + "/results/*/scenario.txt"); body = open(p).read()
+    assert "capture a\n" in body and "press" not in body and session.scenario(body), body; k.end()
 
 tests = [(k, v) for k, v in list(globals().items()) if k.startswith("t_")]
 def run(i):

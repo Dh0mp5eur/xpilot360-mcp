@@ -148,7 +148,7 @@ class Game:
     KEYS = ("signature", "frames", "shot_want", "shot_done", "address", "bytes", "width", "height", "shot_error", "exit_want", "exit_error")
 
     def __init__(self, console, path, elf):
-        self.c, self.path = console, path
+        self.c, self.path, self.played = console, path, False
         self.at, self.pad_at = symbol(elf, "xdev_control"), symbol(elf, "xdev_pad")
         if self.control()["signature"] != b"KYCTL01\0":
             raise Refused("the running program is not the build of this ELF")
@@ -161,8 +161,13 @@ class Game:
         return dict(zip(self.KEYS, struct.unpack(">8s10I", self.c.link().read(self.at, 48))))
 
     def press(self, steps):
+        self.played = False         # true once the game was told to play: even a refused press may have acted
         self.check()
-        return Pad(self.c.link(), self.pad_at).send(steps)
+        pad = Pad(self.c.link(), self.pad_at)
+        try:
+            return pad.send(steps)
+        finally:
+            self.played = pad.triggered
 
     def press_last(self, steps, wait=15):
         """a press that must close the game: true as soon as something else is running"""
