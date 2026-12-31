@@ -15,15 +15,15 @@ Une fois le jeu préparé (partie suivante), copier `exemples/mcp.json` en `.mcp
 
 | Outil | Effet |
 |---|---|
-| `xbox_etat` | ce qui tourne |
-| `xbox_lancer` | sauvegarde, envoi si le programme a changé, lancement ; reprend un essai déjà en marche |
+| `xbox_status` | ce qui tourne |
+| `xbox_launch` | sauvegarde, envoi si le programme a changé, lancement ; reprend un essai déjà en marche |
 | `xbox_upload` | envoie le programme et les données qui ont changé (`data` du `.toml`), sans lancer ; crée le dossier du jeu s'il manque |
-| `xbox_appuyer` | joue des appuis, rend l'image |
-| `xbox_capture` | rend l'image |
-| `xbox_mesurer` | images par seconde |
-| `xbox_fermer` | ferme le jeu, rend le journal et les plantages |
+| `xbox_press` | joue des appuis, rend l'image |
+| `xbox_screenshot` | rend l'image |
+| `xbox_measure` | images par seconde |
+| `xbox_close` | ferme le jeu, rend le journal et les plantages |
 | `xbox_log` | copie le journal sur le PC à tout moment, même sans séance ; rend la fin, ou les lignes qui contiennent un texte |
-| `xbox_scenario` | un essai entier, répétable |
+| `xbox_run_scenario` | un essai entier, répétable |
 
 L'assistant ne peut lancer que les jeux nommés dans le réglage : il ne choisit ni chemin, ni fichier, ni adresse mémoire.
 

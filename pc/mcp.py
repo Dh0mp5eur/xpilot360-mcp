@@ -1,6 +1,6 @@
 """Serveur MCP (stdio) : l'assistant voit et pilote un jeu d'essai sur la vraie console.
 
-Seuls les jeux donnes au demarrage existent pour lui. Un silence de la console bloque tout jusqu'a xbox_etat(reprendre).
+Seuls les jeux donnes au demarrage existent pour lui. Un silence de la console bloque tout jusqu'a xbox_status(reprendre).
 """
 import base64, json, sys, time
 import image, manette, seance
@@ -9,10 +9,10 @@ from xbdm import Refused
 VERSIONS = ("2024-11-05", "2025-03-26", "2025-06-18")
 KEYS = manette.__doc__.split("\n\n")[1].replace("\n", " ")
 INSTRUCTIONS = """Pilote une version d'essai de jeu sur la vraie Xbox 360 de l'utilisateur.
-Ordre normal : xbox_etat, xbox_lancer, puis xbox_appuyer et xbox_capture, enfin xbox_fermer (toujours).
-Prevenir l'utilisateur avant xbox_upload, xbox_lancer ou xbox_scenario : il utilise peut-etre la console.
+Ordre normal : xbox_status, xbox_launch, puis xbox_press et xbox_screenshot, enfin xbox_close (toujours).
+Prevenir l'utilisateur avant xbox_upload, xbox_launch ou xbox_run_scenario : il utilise peut-etre la console.
 Une image montre ce que le jeu a calcule, ni la sortie HDMI ni le son : l'utilisateur juge ces deux points.
-Une capture arrete le jeu environ 0,2 s : ne pas en prendre pendant xbox_mesurer.
+Une capture arrete le jeu environ 0,2 s : ne pas en prendre pendant xbox_measure.
 Si la console se tait : ne pas insister, demander a l'utilisateur de regarder l'ecran."""
 
 
@@ -29,27 +29,27 @@ def tools(games):
     wait = _num(0, 60, "secondes a attendre avant l'image")
     text = lambda d: dict(type="string", description=d)
     return [
-        dict(name="xbox_etat", description="Dit quel programme tourne sur la console, et ou en est la seance.",
+        dict(name="xbox_status", description="Dit quel programme tourne sur la console, et ou en est la seance.",
              inputSchema=_obj(reprendre=dict(type="boolean", description="apres un silence de la console, et seulement quand l'utilisateur a regarde l'ecran")),
              annotations=dict(readOnlyHint=True)),
-        dict(name="xbox_lancer", description="Sauvegarde les reglages du jeu sur le PC, envoie la version d'essai si elle a change, la lance. "
+        dict(name="xbox_launch", description="Sauvegarde les reglages du jeu sur le PC, envoie la version d'essai si elle a change, la lance. "
              "Refuse si un autre jeu tourne ; reprend la version d'essai si elle tourne deja.", inputSchema=_obj(jeu=jeu)),
         dict(name="xbox_upload", description="Envoie la version d'essai et les donnees du jeu (dossier `data` de son .toml), sans lancer. N'envoie que ce qui a change ; "
              "cree le dossier du jeu s'il manque ; garde sur le PC tout fichier remplace qui ne venait pas de cet outil. Peut etre long. Refuse si un jeu tourne. Un envoi coupe se reprend en rappelant l'outil.", inputSchema=_obj(jeu=jeu)),
-        dict(name="xbox_appuyer", description="Joue des appuis de manette, puis rend l'image du jeu. " + KEYS,
+        dict(name="xbox_press", description="Joue des appuis de manette, puis rend l'image du jeu. " + KEYS,
              inputSchema=_obj(["touches"], touches=text("par exemple droite:120 rien:300 a:120"), attendre=wait,
                               image=dict(type="boolean", description="rendre l'image ensuite (oui par defaut)"))),
-        dict(name="xbox_capture", description="Rend l'image actuelle du jeu ; le PNG exact est garde sur le PC.",
+        dict(name="xbox_screenshot", description="Rend l'image actuelle du jeu ; le PNG exact est garde sur le PC.",
              inputSchema=_obj(nom=text("nom du fichier : lettres, chiffres, - et _"), attendre=wait), annotations=dict(readOnlyHint=True)),
-        dict(name="xbox_mesurer", description="Compte les images par seconde du jeu, sans le ralentir.",
+        dict(name="xbox_measure", description="Compte les images par seconde du jeu, sans le ralentir.",
              inputSchema=_obj(secondes=_num(1, 120, "duree, 10 par defaut")), annotations=dict(readOnlyHint=True)),
-        dict(name="xbox_fermer", description="Ferme le jeu proprement, attend le tableau de bord, rend la fin du journal et les plantages notes.",
+        dict(name="xbox_close", description="Ferme le jeu proprement, attend le tableau de bord, rend la fin du journal et les plantages notes.",
              inputSchema=_obj()),
         dict(name="xbox_log", description="Copie le journal du jeu sur le PC, meme sans seance ; rend les plantages notes et la fin du journal, "
              "ou les dernieres lignes qui contiennent un texte. Pendant que le jeu tourne, la console peut le refuser ou n'en donner que le debut.",
              inputSchema=_obj(chercher=text("ne garder que les lignes qui contiennent ce texte (majuscules ou non)"),
                               lignes=_num(1, 400, "lignes rendues, 40 par defaut"), jeu=jeu), annotations=dict(readOnlyHint=True)),
-        dict(name="xbox_scenario", description="Un essai entier et repetable : lance, joue le scenario, ferme, rend le rapport. Un ordre par ligne :\n" + seance.ORDERS,
+        dict(name="xbox_run_scenario", description="Un essai entier et repetable : lance, joue le scenario, ferme, rend le rapport. Un ordre par ligne :\n" + seance.ORDERS,
              inputSchema=_obj(["scenario"], scenario=text("les ordres"), jeu=jeu)),
     ]
 
@@ -70,7 +70,7 @@ class Server:
 
     def live(self):
         if not self.s:
-            raise Refused("aucune seance : xbox_lancer d'abord")
+            raise Refused("aucune seance : xbox_launch d'abord")
         return self.s
 
     def shown(self, name, attendre):
@@ -81,19 +81,19 @@ class Server:
         im, _ = s.capture(name)
         return [dict(type="image", mimeType="image/jpeg", data=base64.b64encode(image.jpeg(im)).decode())]
 
-    def xbox_etat(self, reprendre=False):
+    def xbox_status(self, reprendre=False):
         if self.silent and not reprendre:
             raise Refused(self.silent)
         self.silent = None
         self.c.say("en cours :", self.c.running())
         if self.s and not self.c.is_running(self.s.remote):
-            self.c.say("le jeu de la seance ne tourne plus : xbox_fermer prendra son journal")
+            self.c.say("le jeu de la seance ne tourne plus : xbox_close prendra son journal")
         self.c.say("seance :", self.s.game["id"] if self.s else "aucune", "- jeux connus :", ", ".join(sorted(self.games)))
         return []
 
-    def xbox_lancer(self, jeu=None):
+    def xbox_launch(self, jeu=None):
         if self.s:
-            raise Refused(f"une seance est ouverte ({self.s.game['id']}) : xbox_fermer d'abord")
+            raise Refused(f"une seance est ouverte ({self.s.game['id']}) : xbox_close d'abord")
         s = seance.Seance(self.c, self.pick(jeu))
         try:
             s.open(resume=True)
@@ -101,14 +101,14 @@ class Server:
             s.report["arret"] = str(e) or repr(e)
             raise
         finally:
-            if s.launched:                  # meme rate : xbox_fermer doit pouvoir le fermer et lire son journal
+            if s.launched:                  # meme rate : xbox_close doit pouvoir le fermer et lire son journal
                 self.s = s
             s.save()
         return []
 
     def xbox_upload(self, jeu=None):
         if self.s:
-            raise Refused(f"une seance est ouverte ({self.s.game['id']}) : xbox_fermer d'abord")
+            raise Refused(f"une seance est ouverte ({self.s.game['id']}) : xbox_close d'abord")
         s = seance.Seance(self.c, self.pick(jeu))
         try:
             s.upload()
@@ -119,19 +119,19 @@ class Server:
             s.save()
         return []
 
-    def xbox_appuyer(self, touches, attendre=0.5, image=True):
+    def xbox_press(self, touches, attendre=0.5, image=True):
         steps = manette.parse(touches)
         self.live().press(steps)
         return self.shown("vue", attendre) if image else []
 
-    def xbox_capture(self, nom="vue", attendre=0):
+    def xbox_screenshot(self, nom="vue", attendre=0):
         return self.shown(nom, attendre)
 
-    def xbox_mesurer(self, secondes=10):
+    def xbox_measure(self, secondes=10):
         self.live().measure(secondes)
         return []
 
-    def xbox_fermer(self):
+    def xbox_close(self):
         s = self.live()
         s.close()
         s.report["ok"] = not s.report.get("plantage")
@@ -160,9 +160,9 @@ class Server:
         self.c.say(f"{len(shown)} lignes sur {len(kept)}" + (f" qui contiennent « {chercher} »" if chercher else "") + " :\n" + "\n".join(shown))
         return []
 
-    def xbox_scenario(self, scenario, jeu=None):
+    def xbox_run_scenario(self, scenario, jeu=None):
         if self.s:
-            raise Refused("une seance est ouverte : xbox_fermer d'abord")
+            raise Refused("une seance est ouverte : xbox_close d'abord")
         game = self.pick(jeu)
         r = seance.run(self.c, game, seance.scenario(scenario, game["repere"]))
         self.c.say("REUSSI (aucune erreur : regarder quand meme les images)" if r["ok"] else "ECHEC")
@@ -176,7 +176,7 @@ class Server:
             if not tool:
                 raise Refused("outil inconnu")
             self.valid(tool["inputSchema"], arguments)
-            if self.silent and name != "xbox_etat":
+            if self.silent and name != "xbox_status":
                 raise Refused(self.silent)
             content = getattr(self, name)(**arguments)
         except Refused as e:
@@ -189,7 +189,7 @@ class Server:
             failed = True
             self.c.cut()
             self.silent = ("la console ne repond plus : rien d'autre n'est tente. Demander a l'utilisateur de regarder l'ecran, "
-                           "puis xbox_etat avec reprendre=true")
+                           "puis xbox_status avec reprendre=true")
             self.said.append(f"SILENCE ({e!r}) : {self.silent}")
         finally:
             if not self.silent:
@@ -222,7 +222,7 @@ class Server:
         if method == "initialize":
             asked = p.get("protocolVersion")
             return dict(protocolVersion=asked if asked in VERSIONS else VERSIONS[-1], capabilities=dict(tools={}),
-                        serverInfo=dict(name="xpilot360-mcp", version="2.1.0"), instructions=INSTRUCTIONS)
+                        serverInfo=dict(name="xpilot360-mcp", version="3.0.0"), instructions=INSTRUCTIONS)
         if method == "ping":
             return {}
         if method == "tools/list":
