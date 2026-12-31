@@ -6,8 +6,8 @@
 buttons on the controller, sees the picture, measures the speed, closes the game and reads its log. It can also be used from the
 command line.
 
-> **The tool speaks French**: its messages, the tool arguments and the scenario orders are in French. This page explains the names
-> you need.
+> **Some names are French**: the tool arguments, the controller buttons and the scenario orders. The messages are in English, and
+> this page explains the names you need.
 
 > **Not for just any game**: only for games you compile yourself with [xSDK](https://github.com/xenosworks/xsdk).
 
@@ -115,13 +115,14 @@ Python 3.11 and Pillow. For the tests: `qemu-ppc` and `powerpc-linux-gnu-gcc`.
 - At the console's first silence, everything stops until a human has looked at the screen.
 - Deletes nothing, never touches `default.xex`, keeps on the PC (`remplaces/`, replaced files) any replaced file that it had not
   sent itself, never starts on top of another game.
-- "REUSSI" (passed) means "no error": look at the pictures. They show what the game computed, not the HDMI output or the sound.
+- "PASSED" means "no error": look at the pictures. They show what the game computed, not the HDMI output or the sound.
 - A screen capture stops the game for about 0.2 s.
 
 ## Status
 
 Tried on 31 December 2026 on one console (Jasper, kernel 17559) with one game (Driver), through the MCP server: a whole scenario,
 then a session (launch, presses, capture, measurement, closing with the log). Back to the Omni360 dashboard, no crash.
+The tool's messages were translated into English after this test; this version has only been run against the fake console.
 
 Not yet tried on a console: `xbox_upload`, `xbox_log`, the PC program run by hand, Aurora as the starting point, the effect of the
 triggers in game, and the stop on silence during a test (only seen with a console that was unreachable before the launch).

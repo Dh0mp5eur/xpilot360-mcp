@@ -20,7 +20,7 @@ def local(game, say):
     """{chemin sur la console, depuis le dossier du jeu: (chemin sur le PC, taille, empreinte)}"""
     top, out, seen = game["data"], {}, set()
     if not os.path.isdir(top):
-        raise Refused(f"dossier de donnees introuvable : {top}")
+        raise Refused(f"data folder not found: {top}")
     never = {game["name"].lower(), os.path.splitext(game["name"])[0].lower() + ".log"}
     keep = {b.lower() for b in game["backup"]}
     for at, folders, files in os.walk(top):
@@ -29,20 +29,20 @@ def local(game, say):
             path = os.path.join(at, name)
             to = os.path.relpath(path, top).replace(os.sep, "\\")
             if name.lower() == "default.xex" or to.lower() in never:
-                say("ignore :", to)
+                say("ignored:", to)
                 continue
             if not GOOD.fullmatch(name) or name != name.strip(" ") or name.endswith("."):
-                raise Refused(f"nom impossible sur la console : {to}")
+                raise Refused(f"name not possible on the console: {to}")
             if os.path.islink(path) or not (os.path.isdir(path) or os.path.isfile(path)):
-                raise Refused(f"ni un fichier ni un dossier ordinaire : {to}")
+                raise Refused(f"neither a regular file nor a regular folder: {to}")
             if to.lower() in seen:
-                raise Refused(f"deux noms que la console confond : {to}")
+                raise Refused(f"two names the console cannot tell apart: {to}")
             if to.partition("\\")[0].lower() in keep:
-                raise Refused(f"{to} fait partie des sauvegardes (backup) : jamais envoye")
+                raise Refused(f"{to} is part of the saves (backup): never sent")
             seen.add(to.lower())
             if name in files:
                 if (size := os.path.getsize(path)) > BIGGEST:
-                    raise Refused(f"{to} : trop gros pour le disque de la console (4 Go)")
+                    raise Refused(f"{to}: too big for the console's disk (4 GB)")
                 out[to] = path, size, _digest(path)
     return out
 
@@ -71,7 +71,7 @@ class Data:
                 parent = self.there(folder.rpartition("\\")[0])
                 found = parent and parent.get(base(key))
                 if found and not found[0]:
-                    raise Refused(f"un fichier porte deja le nom du dossier {folder}")
+                    raise Refused(f"a file already has the name of the folder {folder}")
                 if not found:
                     return None
             self.dirs[key] = {k.lower(): v for k, v in self.c.entries(folder).items()}
@@ -87,7 +87,7 @@ class Data:
             if not found:
                 todo.append(to)
             elif found[0]:
-                raise Refused(f"un dossier porte deja le nom du fichier {to}")
+                raise Refused(f"a folder already has the name of the file {to}")
             elif old and old["a_nous"] and not old["fini"]:         # notre envoi, coupe en route
                 todo.append(to)
             elif old and found[1] == old["taille"] and digest == old["empreinte"]:

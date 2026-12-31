@@ -8,12 +8,12 @@ from xbdm import Refused
 
 VERSIONS = ("2024-11-05", "2025-03-26", "2025-06-18")
 KEYS = manette.__doc__.split("\n\n")[1].replace("\n", " ")
-INSTRUCTIONS = """Pilote une version d'essai de jeu sur la vraie Xbox 360 de l'utilisateur.
-Ordre normal : xbox_status, xbox_launch, puis xbox_press et xbox_screenshot, enfin xbox_close (toujours).
-Prevenir l'utilisateur avant xbox_upload, xbox_launch ou xbox_run_scenario : il utilise peut-etre la console.
-Une image montre ce que le jeu a calcule, ni la sortie HDMI ni le son : l'utilisateur juge ces deux points.
-Une capture arrete le jeu environ 0,2 s : ne pas en prendre pendant xbox_measure.
-Si la console se tait : ne pas insister, demander a l'utilisateur de regarder l'ecran."""
+INSTRUCTIONS = """Drives a test build of a game on the user's real Xbox 360.
+Usual order: xbox_status, xbox_launch, then xbox_press and xbox_screenshot, and finally xbox_close (always).
+Tell the user before xbox_upload, xbox_launch or xbox_run_scenario: they may be using the console.
+A picture shows what the game computed, not the HDMI output or the sound: the user judges those two.
+A capture stops the game for about 0.2 s: take none during xbox_measure.
+If the console goes silent: do not insist, ask the user to look at the screen."""
 
 
 def _obj(required=(), **p):
@@ -25,32 +25,32 @@ def _num(low, high, text):
 
 
 def tools(games):
-    jeu = dict(type="string", enum=sorted(games), description="le jeu (inutile s'il n'y en a qu'un)")
-    wait = _num(0, 60, "secondes a attendre avant l'image")
+    jeu = dict(type="string", enum=sorted(games), description="the game (not needed if there is only one)")
+    wait = _num(0, 60, "seconds to wait before the picture")
     text = lambda d: dict(type="string", description=d)
     return [
-        dict(name="xbox_status", description="Dit quel programme tourne sur la console, et ou en est la seance.",
-             inputSchema=_obj(reprendre=dict(type="boolean", description="apres un silence de la console, et seulement quand l'utilisateur a regarde l'ecran")),
+        dict(name="xbox_status", description="Says which program is running on the console, and where the session stands.",
+             inputSchema=_obj(reprendre=dict(type="boolean", description="after the console went silent, and only once the user has looked at the screen")),
              annotations=dict(readOnlyHint=True)),
-        dict(name="xbox_launch", description="Sauvegarde les reglages du jeu sur le PC, envoie la version d'essai si elle a change, la lance. "
-             "Refuse si un autre jeu tourne ; reprend la version d'essai si elle tourne deja.", inputSchema=_obj(jeu=jeu)),
-        dict(name="xbox_upload", description="Envoie la version d'essai et les donnees du jeu (dossier `data` de son .toml), sans lancer. N'envoie que ce qui a change ; "
-             "cree le dossier du jeu s'il manque ; garde sur le PC tout fichier remplace qui ne venait pas de cet outil. Peut etre long. Refuse si un jeu tourne. Un envoi coupe se reprend en rappelant l'outil.", inputSchema=_obj(jeu=jeu)),
-        dict(name="xbox_press", description="Joue des appuis de manette, puis rend l'image du jeu. " + KEYS,
-             inputSchema=_obj(["touches"], touches=text("par exemple droite:120 rien:300 a:120"), attendre=wait,
-                              image=dict(type="boolean", description="rendre l'image ensuite (oui par defaut)"))),
-        dict(name="xbox_screenshot", description="Rend l'image actuelle du jeu ; le PNG exact est garde sur le PC.",
-             inputSchema=_obj(nom=text("nom du fichier : lettres, chiffres, - et _"), attendre=wait), annotations=dict(readOnlyHint=True)),
-        dict(name="xbox_measure", description="Compte les images par seconde du jeu, sans le ralentir.",
-             inputSchema=_obj(secondes=_num(1, 120, "duree, 10 par defaut")), annotations=dict(readOnlyHint=True)),
-        dict(name="xbox_close", description="Ferme le jeu proprement, attend le tableau de bord, rend la fin du journal et les plantages notes.",
+        dict(name="xbox_launch", description="Backs up the game's settings on the PC, sends the test build if it has changed, launches it. "
+             "Refuses if another game is running; picks up the test build if it is already running.", inputSchema=_obj(jeu=jeu)),
+        dict(name="xbox_upload", description="Sends the test build and the game's data (the `data` folder of its .toml), without launching. Sends only what has changed; "
+             "creates the game's folder if it is missing; keeps on the PC any replaced file that did not come from this tool. May take long. Refuses if a game is running. A cut upload resumes by calling the tool again.", inputSchema=_obj(jeu=jeu)),
+        dict(name="xbox_press", description="Plays controller presses, then returns the game's picture. " + KEYS,
+             inputSchema=_obj(["touches"], touches=text("for example droite:120 rien:300 a:120"), attendre=wait,
+                              image=dict(type="boolean", description="return the picture afterwards (yes by default)"))),
+        dict(name="xbox_screenshot", description="Returns the game's current picture; the exact PNG is kept on the PC.",
+             inputSchema=_obj(nom=text("file name: letters, digits, - and _"), attendre=wait), annotations=dict(readOnlyHint=True)),
+        dict(name="xbox_measure", description="Counts the game's frames per second, without slowing it down.",
+             inputSchema=_obj(secondes=_num(1, 120, "duration, 10 by default")), annotations=dict(readOnlyHint=True)),
+        dict(name="xbox_close", description="Closes the game cleanly, waits for the dashboard, returns the end of the log and the crashes noted.",
              inputSchema=_obj()),
-        dict(name="xbox_log", description="Copie le journal du jeu sur le PC, meme sans seance ; rend les plantages notes et la fin du journal, "
-             "ou les dernieres lignes qui contiennent un texte. Pendant que le jeu tourne, la console peut le refuser ou n'en donner que le debut.",
-             inputSchema=_obj(chercher=text("ne garder que les lignes qui contiennent ce texte (majuscules ou non)"),
-                              lignes=_num(1, 400, "lignes rendues, 40 par defaut"), jeu=jeu), annotations=dict(readOnlyHint=True)),
-        dict(name="xbox_run_scenario", description="Un essai entier et repetable : lance, joue le scenario, ferme, rend le rapport. Un ordre par ligne :\n" + seance.ORDERS,
-             inputSchema=_obj(["scenario"], scenario=text("les ordres"), jeu=jeu)),
+        dict(name="xbox_log", description="Copies the game's log to the PC, even without a session; returns the crashes noted and the end of the log, "
+             "or the last lines that contain a text. While the game is running, the console may refuse it or give only the start.",
+             inputSchema=_obj(chercher=text("keep only the lines that contain this text (case ignored)"),
+                              lignes=_num(1, 400, "lines returned, 40 by default"), jeu=jeu), annotations=dict(readOnlyHint=True)),
+        dict(name="xbox_run_scenario", description="A whole, repeatable test run: launches, plays the scenario, closes, returns the report. One order per line:\n" + seance.ORDERS,
+             inputSchema=_obj(["scenario"], scenario=text("the orders"), jeu=jeu)),
     ]
 
 
@@ -65,12 +65,12 @@ class Server:
         if jeu is None and len(self.games) == 1:
             return next(iter(self.games.values()))
         if jeu not in self.games:
-            raise Refused("jeu a preciser : " + ", ".join(sorted(self.games)))
+            raise Refused("say which game: " + ", ".join(sorted(self.games)))
         return self.games[jeu]
 
     def live(self):
         if not self.s:
-            raise Refused("aucune seance : xbox_launch d'abord")
+            raise Refused("no session: xbox_launch first")
         return self.s
 
     def shown(self, name, attendre):
@@ -85,20 +85,20 @@ class Server:
         if self.silent and not reprendre:
             raise Refused(self.silent)
         self.silent = None
-        self.c.say("en cours :", self.c.running())
+        self.c.say("running:", self.c.running())
         if self.s and not self.c.is_running(self.s.remote):
-            self.c.say("le jeu de la seance ne tourne plus : xbox_close prendra son journal")
-        self.c.say("seance :", self.s.game["id"] if self.s else "aucune", "- jeux connus :", ", ".join(sorted(self.games)))
+            self.c.say("the session's game is no longer running: xbox_close will fetch its log")
+        self.c.say("session:", self.s.game["id"] if self.s else "none", "- known games:", ", ".join(sorted(self.games)))
         return []
 
     def xbox_launch(self, jeu=None):
         if self.s:
-            raise Refused(f"une seance est ouverte ({self.s.game['id']}) : xbox_close d'abord")
+            raise Refused(f"a session is open ({self.s.game['id']}): xbox_close first")
         s = seance.Seance(self.c, self.pick(jeu))
         try:
             s.open(resume=True)
         except (OSError, Refused) as e:
-            s.report["arret"] = str(e) or repr(e)
+            s.report["stopped"] = str(e) or repr(e)
             raise
         finally:
             if s.launched:                  # meme rate : xbox_close doit pouvoir le fermer et lire son journal
@@ -108,12 +108,12 @@ class Server:
 
     def xbox_upload(self, jeu=None):
         if self.s:
-            raise Refused(f"une seance est ouverte ({self.s.game['id']}) : xbox_close d'abord")
+            raise Refused(f"a session is open ({self.s.game['id']}): xbox_close first")
         s = seance.Seance(self.c, self.pick(jeu))
         try:
             s.upload()
         except (OSError, Refused) as e:
-            s.report["arret"] = str(e) or repr(e)
+            s.report["stopped"] = str(e) or repr(e)
             raise
         finally:
             s.save()
@@ -134,15 +134,15 @@ class Server:
     def xbox_close(self):
         s = self.live()
         s.close()
-        s.report["ok"] = not s.report.get("plantage")
+        s.report["ok"] = not s.report.get("crash")
         s.save()
         self.s = None
-        for l in s.report.get("plantage", []):
+        for l in s.report.get("crash", []):
             self.c.say(l)
-        if path := s.report.get("journal"):
+        if path := s.report.get("log"):
             with open(path, encoding="latin-1") as f:
                 tail = f.read().splitlines()[-40:]
-            self.c.say(f"fin du journal ({path}) :\n" + "\n".join(tail))
+            self.c.say(f"end of the log ({path}):\n" + "\n".join(tail))
         return []
 
     def xbox_log(self, chercher="", lignes=40, jeu=None):
@@ -150,22 +150,22 @@ class Server:
         game = self.s.game if mine else self.pick(jeu)
         got = seance.fetch_log(self.c, game, self.s.out if mine else seance.fresh(game, "-log"))
         if not got:
-            raise Refused("pas de journal sur la console")
+            raise Refused("no log on the console")
         path, text = got
         kept, bad = [l for l in text.splitlines() if chercher.lower() in l.lower()], seance.faults(text)
-        self.c.say(f"journal : {path}", f"- PLANTAGE, {len(bad)} lignes" if bad else "- pas de plantage note")
+        self.c.say(f"log: {path}", f"- CRASH, lines: {len(bad)}" if bad else "- no crash noted")
         for l in bad[:20]:
             self.c.say(l)
         shown = kept[-int(lignes):]
-        self.c.say(f"{len(shown)} lignes sur {len(kept)}" + (f" qui contiennent « {chercher} »" if chercher else "") + " :\n" + "\n".join(shown))
+        self.c.say(f"lines shown: {len(shown)} of {len(kept)}" + (f" containing \"{chercher}\"" if chercher else "") + ":\n" + "\n".join(shown))
         return []
 
     def xbox_run_scenario(self, scenario, jeu=None):
         if self.s:
-            raise Refused("une seance est ouverte : xbox_close d'abord")
+            raise Refused("a session is open: xbox_close first")
         game = self.pick(jeu)
         r = seance.run(self.c, game, seance.scenario(scenario, game["repere"]))
-        self.c.say("REUSSI (aucune erreur : regarder quand meme les images)" if r["ok"] else "ECHEC")
+        self.c.say("PASSED (no error: look at the pictures anyway)" if r["ok"] else "FAILED")
         self.c.say(json.dumps(r, ensure_ascii=False))
         return []
 
@@ -174,47 +174,47 @@ class Server:
         tool, content, failed = self.tools.get(name), [], False
         try:
             if not tool:
-                raise Refused("outil inconnu")
+                raise Refused("unknown tool")
             self.valid(tool["inputSchema"], arguments)
             if self.silent and name != "xbox_status":
                 raise Refused(self.silent)
             content = getattr(self, name)(**arguments)
         except Refused as e:
             failed = True
-            self.said.append(f"REFUSE : {e}")
+            self.said.append(f"REFUSED: {e}")
         except (FileNotFoundError, FileExistsError, PermissionError, IsADirectoryError, NotADirectoryError) as e:
             failed = True                   # un fichier du PC : la console n'y est pour rien
-            self.said.append(f"ERREUR SUR LE PC : {e}")
+            self.said.append(f"ERROR ON THE PC: {e}")
         except OSError as e:
             failed = True
             self.c.cut()
-            self.silent = ("la console ne repond plus : rien d'autre n'est tente. Demander a l'utilisateur de regarder l'ecran, "
-                           "puis xbox_status avec reprendre=true")
-            self.said.append(f"SILENCE ({e!r}) : {self.silent}")
+            self.silent = ("the console no longer answers: nothing else is attempted. Ask the user to look at the screen, "
+                           "then xbox_status with reprendre=true")
+            self.said.append(f"SILENCE ({e!r}): {self.silent}")
         finally:
             if not self.silent:
                 try:
                     self.c.drop()           # rien ne reste ouvert entre deux demandes
                 except OSError:
                     self.c.cut()
-        text = "\n".join(self.said) or "fait"
+        text = "\n".join(self.said) or "done"
         return dict(content=[dict(type="text", text=text), *content], isError=failed)
 
     @staticmethod
     def valid(schema, arguments):
         kinds = dict(string=str, boolean=bool, number=(int, float))
         if not isinstance(arguments, dict):
-            raise Refused("arguments inattendus")
+            raise Refused("unexpected arguments")
         if missing := [k for k in schema["required"] if k not in arguments]:
-            raise Refused("il manque " + ", ".join(missing))
+            raise Refused("missing " + ", ".join(missing))
         for k, v in arguments.items():
             p = schema["properties"].get(k)
             if not p:
-                raise Refused(f"argument inconnu : {k}")
+                raise Refused(f"unknown argument: {k}")
             if not isinstance(v, kinds[p["type"]]) or (p["type"] == "number" and isinstance(v, bool)):
-                raise Refused(f"{k} : {p['type']} attendu")
+                raise Refused(f"{k}: {p['type']} expected")
             if p["type"] == "number" and not p["minimum"] <= v <= p["maximum"]:
-                raise Refused(f"{k} : de {p['minimum']} a {p['maximum']}")
+                raise Refused(f"{k}: from {p['minimum']} to {p['maximum']}")
 
     # --- protocole : une demande JSON par ligne
     def answer(self, q):
@@ -239,7 +239,7 @@ class Server:
             try:
                 q = json.loads(line)
                 if not isinstance(q, dict):
-                    raise ValueError("un objet attendu")
+                    raise ValueError("an object expected")
                 if "id" not in q:
                     continue
                 number = q["id"]
@@ -247,7 +247,7 @@ class Server:
             except ValueError as e:
                 reply = dict(error=dict(code=-32700 if number is None else -32603, message=str(e)))
             except LookupError as e:
-                reply = dict(error=dict(code=-32601, message=f"methode inconnue : {e}"))
+                reply = dict(error=dict(code=-32601, message=f"unknown method: {e}"))
             except Exception as e:                                      # une erreur de l'outil ne doit pas couper le serveur
                 print(repr(e), file=sys.stderr)
                 reply = dict(error=dict(code=-32603, message=repr(e)))

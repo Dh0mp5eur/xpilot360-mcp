@@ -1,7 +1,7 @@
 """Les appuis : texte -> message, puis boite aux lettres du jeu (jeu/xdev_pad.h).
 
-Une etape : <touches jointes par +>:<millisecondes>. Touches : a b x y lb rb start back l3 r3 haut bas gauche droite rien,
-lt= rt= (0 a 255), lx= ly= rx= ry= (-32768 a 32767). 32 etapes de 10 s au plus. Exemple : "droite:120 rien:300 rt=255+lx=-20000:2000"
+One step: <buttons joined by +>:<milliseconds>. Buttons: a b x y lb rb start back l3 r3 haut bas gauche droite rien,
+lt= rt= (0 to 255), lx= ly= rx= ry= (-32768 to 32767). 32 steps of 10 s at most. Example: "droite:120 rien:300 rt=255+lx=-20000:2000"
 """
 import struct, time
 from xbdm import Refused
@@ -17,7 +17,7 @@ def parse(text):
     for word in text.split():
         keys, _, ms = word.partition(":")
         if not (ms.isascii() and ms.isdigit()) or not 1 <= int(ms) <= LONGEST:
-            raise Refused(f"duree de 1 a {LONGEST} ms attendue : {word}")
+            raise Refused(f"duration of 1 to {LONGEST} ms expected: {word}")
         buttons, axes = 0, dict.fromkeys(AXES, 0)
         for key in keys.lower().split("+"):
             name, eq, value = key.partition("=")
@@ -26,16 +26,16 @@ def parse(text):
                 try:
                     axes[name] = int(value)
                 except ValueError:
-                    raise Refused(f"nombre attendu : {key}")
+                    raise Refused(f"number expected: {key}")
                 if not low <= axes[name] <= high:
-                    raise Refused(f"{key} : de {low} a {high}")
+                    raise Refused(f"{key}: from {low} to {high}")
             elif not eq and name in BUTTONS:
                 buttons |= BUTTONS[name]
             else:
-                raise Refused(f"touche inconnue : {key}")
+                raise Refused(f"unknown button: {key}")
         out.append(struct.pack(">IHBB4h", int(ms), buttons, *(axes[a] for a in AXES)))
     if not 1 <= len(out) <= MOST:
-        raise Refused(f"de 1 a {MOST} etapes")
+        raise Refused(f"from 1 to {MOST} steps")
     return out
 
 
@@ -43,7 +43,7 @@ class Pad:
     def __init__(self, x, addr):
         self.x, self.addr = x, addr
         if self.state()["signature"] != b"KYPAD01\0":
-            raise Refused("boite aux lettres absente : autre jeu ou autre version que cet ELF. Rien n'a ete ecrit")
+            raise Refused("mailbox absent: another game, or another build than this ELF. Nothing was written")
 
     def state(self):
         v = struct.unpack(">8s8I", self.x.read(self.addr, 40))
@@ -52,13 +52,13 @@ class Pad:
     def send(self, steps, user=0, stay=True, wait=True):
         st = self.state()
         if not st["send"] == st["taken"] == st["finished"]:
-            raise Refused("le message precedent n'est pas fini")
+            raise Refused("the previous message is not finished")
         body = b"".join(steps)
         head = struct.pack(">3I", user, len(steps), int(stay))
         self.x.write(self.addr + STEPS, body)
         self.x.write(self.addr + 20, head)
         if self.x.read(self.addr + STEPS, len(body)) != body or self.x.read(self.addr + 20, 12) != head:
-            raise Refused("relecture differente : message non declenche")
+            raise Refused("read-back differs: message not triggered")
         number = st["send"] % 255 + 1
         self.x.write(self.addr + 11, bytes([number]))          # un seul octet : tout ou rien
         total = sum(struct.unpack(">I", s[:4])[0] for s in steps) / 1000
@@ -69,4 +69,4 @@ class Pad:
             if now["finished"] == number:
                 return dict(now, polls=now["polls"] - st["polls"], pressed=now["pressed"] - st["pressed"])
             if time.monotonic() > end:
-                raise Refused("le jeu n'a pas " + ("fini le" if now["taken"] == number else "pris le") + " message")
+                raise Refused("the game did not " + ("finish" if now["taken"] == number else "take") + " the message")

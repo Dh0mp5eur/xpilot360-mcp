@@ -5,6 +5,8 @@
 **Serveur MCP pour piloter et tester ses propres portages sur une vraie Xbox 360.** Un assistant envoie la version d'essai, la
 lance, appuie sur la manette, voit l'image, mesure la vitesse, ferme le jeu et lit son journal. Utilisable aussi en ligne de commande.
 
+> Les messages de l'outil sont en anglais.
+
 > **Pas pour n'importe quel jeu** : seulement ceux que l'on compile soi-même avec [xSDK](https://github.com/xenosworks/xsdk).
 
 ## Serveur MCP
@@ -72,13 +74,14 @@ et Pillow. Pour les tests : `qemu-ppc` et `powerpc-linux-gnu-gcc`.
 - Une connexion à la fois, même entre deux programmes ; rien ne reste ouvert entre deux demandes.
 - Au premier silence de la console, tout s'arrête jusqu'à ce qu'un humain ait regardé l'écran.
 - N'efface rien, ne touche jamais `default.xex`, garde sur le PC (`remplaces/`) tout fichier remplacé qu'il n'avait pas envoyé, ne démarre jamais par-dessus un autre jeu.
-- « REUSSI » veut dire « pas d'erreur » : regarder les images. Elles montrent ce que le jeu a calculé, ni la sortie HDMI ni le son.
+- « PASSED » (réussi) veut dire « pas d'erreur » : regarder les images. Elles montrent ce que le jeu a calculé, ni la sortie HDMI ni le son.
 - Une capture arrête le jeu environ 0,2 s.
 
 ## État
 
 Essayé le 31/12/2026 sur une console (Jasper, noyau 17559) avec un jeu (Driver), par le serveur MCP : un scénario entier, puis
 une séance (lancement, appuis, capture, mesure, fermeture avec journal). Retour au tableau de bord Omni360, aucun plantage.
+Les messages de l'outil ont été traduits en anglais après cet essai ; cette version n'a tourné que devant la fausse console.
 
 Pas encore essayé sur console : `xbox_upload`, `xbox_log`, le programme PC lancé à la main, Aurora comme point de départ, l'effet des
 gâchettes en jeu, et l'arrêt sur silence pendant un essai (vu seulement avec une console injoignable avant le lancement).

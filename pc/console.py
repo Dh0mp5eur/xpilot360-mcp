@@ -10,7 +10,7 @@ from xbdm import Lost, Refused, Xbdm, symbol
 
 LAUNCH_INI = r"\Device\Harddisk0\Partition1\launch.ini"
 DASHBOARDS = ("\\aurora.xex", "\\omni360.xex")
-ERRNO = {2: "introuvable", 11: "pas encore d'image", 12: "plus de memoire", 110: "puce graphique bloquee", 116: "puce graphique bloquee"}
+ERRNO = {2: "not found", 11: "no picture yet", 12: "out of memory", 110: "graphics chip hung", 116: "graphics chip hung"}
 
 
 def base(path):
@@ -42,7 +42,7 @@ class Console:
         for l in self.link().lines("xbeinfo running"):
             if m := re.search(r'name="([^"]*)"', l):
                 return m[1]
-        raise Refused("programme en cours inconnu")
+        raise Refused("running program unknown")
 
     def is_running(self, path):
         return self.running().lower() == path.lower()
@@ -70,7 +70,7 @@ class Console:
         self.link().sendfile(path, data)
         time.sleep(self.pause)
         if self.get(path) != data:
-            raise Refused("fichier envoye different a la relecture : jeu non lance")
+            raise Refused("the file sent differs when read back: game not launched")
 
     def digest(self, path):
         time.sleep(self.pause / 10)
@@ -92,7 +92,7 @@ class Console:
                 raise
             self.make(parent)
             self.mkdir(folder)
-            self.say("dossier cree :", folder)
+            self.say("folder created:", folder)
 
     def mkdir(self, folder):
         self.link().ask(f'mkdir name="{folder}"', "200")
@@ -107,7 +107,7 @@ class Console:
             if self.x and self.x.f.closed:
                 self.x = None
         if self.digest(path) != digest:
-            raise Refused(f"{base(path)} : different a la relecture")
+            raise Refused(f"{base(path)} : differs when read back")
 
     def launch(self, path):
         """demarre un programme (jamais "cold"), puis l'attend : la console est injoignable un moment"""
@@ -118,7 +118,7 @@ class Console:
         except OSError:
             pass
         self.cut()
-        self.wait_until(lambda now: now.lower() == path.lower(), f"{base(path)} n'est pas en cours", 4)
+        self.wait_until(lambda now: now.lower() == path.lower(), f"{base(path)} is not running", 4)
 
     def wait_until(self, good, why, every=2):
         end, now = time.monotonic() + self.switch, "?"
@@ -133,13 +133,13 @@ class Console:
 
     def wait_left(self, path):
         """le jeu est fini : ou la console est allee d'elle-meme"""
-        return self.wait_until(lambda now: now.lower() != path.lower(), "le jeu ne s'est pas ferme")
+        return self.wait_until(lambda now: now.lower() != path.lower(), "the game did not close")
 
     def default_dashboard(self):
         """le Default de DashLaunch, seulement pour un jeu qui ne se ferme plus"""
         m = re.search(r"(?mi)^[ \t]*Default[ \t]*=[ \t]*Hdd:(\\[^\r\n]+?\.xex)[ \t]*\r?$", self.get(LAUNCH_INI).decode("latin-1"))
         if not m:
-            raise Refused("jeu bloque, et tableau de bord par defaut inconnu : ferme le jeu a la main")
+            raise Refused("game stuck, and default dashboard unknown: close the game by hand")
         return r"\Device\Harddisk0\Partition1" + m[1]
 
 
@@ -151,11 +151,11 @@ class Game:
         self.c, self.path = console, path
         self.at, self.pad_at = symbol(elf, "xdev_control"), symbol(elf, "xdev_pad")
         if self.control()["signature"] != b"KYCTL01\0":
-            raise Refused("le programme en cours n'est pas la version de cet ELF")
+            raise Refused("the running program is not the build of this ELF")
 
     def check(self):
         if not self.c.is_running(self.path):
-            raise Lost("le jeu ne tourne plus")
+            raise Lost("the game is no longer running")
 
     def control(self):
         return dict(zip(self.KEYS, struct.unpack(">8s10I", self.c.link().read(self.at, 48))))
@@ -186,12 +186,12 @@ class Game:
         end = time.monotonic() + wait
         while (r := self.control())["shot_done"] != want:
             if time.monotonic() > end:
-                raise Refused(f"pas d'image en {wait} s : chargement ou blocage (image {r['frames']})")
+                raise Refused(f"no picture within {wait} s: loading or stuck (frame {r['frames']})")
             time.sleep(.1)
         if r["shot_error"]:
-            raise Refused("capture : " + ERRNO.get(r["shot_error"], str(r["shot_error"])))
+            raise Refused("capture: " + ERRNO.get(r["shot_error"], str(r["shot_error"])))
         if (r["width"], r["height"], r["bytes"]) != (image.WIDTH, image.HEIGHT, image.BYTES):
-            raise Refused("image inattendue")
+            raise Refused("unexpected picture")
         return b"".join(self.c.link().read(r["address"] + i, min(65536, r["bytes"] - i)) for i in range(0, r["bytes"], 65536))
 
     def rate(self, seconds):
@@ -223,6 +223,6 @@ class Game:
             self.c.wait_left(self.path)
             return True
         except Refused:
-            self.c.say("le jeu ne se ferme pas : la console le ferme")
+            self.c.say("the game does not close: the console closes it")
             self.c.launch(self.c.default_dashboard())
             return False

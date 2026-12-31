@@ -17,7 +17,7 @@ def go(i, steps, known=True, old=None, **kw):
 
 def t_whole(i):
     k, r, tmp, _ = go(i, "attendre 0.3\ncapture un\nappuyer droite:120 rien:50\ncapture deux", old=b"XEX2older")
-    assert r["ok"] and r["sortie_propre"] and k.title == OMNI, r
+    assert r["ok"] and r["clean_exit"] and k.title == OMNI, r
     assert k.boots == [D + "\\essai.xex"] and k.files[D + "\\essai.xex"] == XEX, k.boots
     from PIL import Image
     one = [Image.open(p).getcolors(99) for p in r["captures"]]
@@ -25,24 +25,24 @@ def t_whole(i):
     o = os.path.join(tmp, "out"); assert open(o + "/avant/saves/1.sav").read() == "one" and "exit: status 0" in open(o + "/essai.log").read()
 
 def t_quits(i):
-    k, r, _, _ = go(i, "capture a\nappuyer_fin y+back:120"); assert r["ok"] and r["ferme_par_le_scenario"] and "sortie_propre" not in r and k.title == OMNI, r
+    k, r, _, _ = go(i, "capture a\nappuyer_fin y+back:120"); assert r["ok"] and r["closed_by_scenario"] and "clean_exit" not in r and k.title == OMNI, r
 
 def t_does_not_quit(i):
-    k, r, _, _ = go(i, "appuyer_fin a:120"); assert not r["ok"] and "devait se fermer" in r["erreur"] and r["ferme_par_le_scenario"] is False and r["sortie_propre"], r
+    k, r, _, _ = go(i, "appuyer_fin a:120"); assert not r["ok"] and "should have closed" in r["error"] and r["closed_by_scenario"] is False and r["clean_exit"], r
 
 def t_omni(i):
     k, r, _, _ = go(i, "capture a", title=OMNI); assert r["ok"] and k.boots == [D + "\\essai.xex"] and k.sent and k.title == OMNI, (r, k.boots)
 
 def t_other_game(i):
-    k, r, _, _ = go(i, "capture a", title=r"\Device\Harddisk0\Partition1\Jeux\Autre\default.xex"); assert "autre programme" in r["arret"] and not k.boots and not k.sent, r
+    k, r, _, _ = go(i, "capture a", title=r"\Device\Harddisk0\Partition1\Jeux\Autre\default.xex"); assert "another program" in r["stopped"] and not k.boots and not k.sent, r
 
 def t_foreign_file(i):
-    k, r, tmp, _ = go(i, "capture a", old=b"XEX2yours", known=False); assert r["ok"] and r["remplaces"] == ["essai.xex"] and k.files[D + "\\essai.xex"] == XEX, r
+    k, r, tmp, _ = go(i, "capture a", old=b"XEX2yours", known=False); assert r["ok"] and r["replaced"] == ["essai.xex"] and k.files[D + "\\essai.xex"] == XEX, r
     assert open(tmp + "/out/remplaces/essai.xex", "rb").read() == b"XEX2yours"
 
 def t_crash(i):
     k, r, tmp, _ = go(i, "attendre 2\ncapture a", crash_after=1.2)
-    assert not r["ok"] and r["plantage"] and "ne tourne plus" in r["erreur"] and k.title == OMNI, (r, k.title)
+    assert not r["ok"] and r["crash"] and "no longer running" in r["error"] and k.title == OMNI, (r, k.title)
 
 def t_no_clean_exit(i):
     was = OMNI
@@ -81,7 +81,7 @@ def t_mute(i):
     raise AssertionError("pas d'arret")
 
 def t_measure(i):
-    k, r, _, _ = go(i, "mesurer 3"); assert r["ok"] and 30 < r["mesures"][0] < 70, r
+    k, r, _, _ = go(i, "mesurer 3"); assert r["ok"] and 30 < r["measures"][0] < 70, r
 
 def t_marks(i):
     seance.scenario("verifier menu", {"menu": 1})

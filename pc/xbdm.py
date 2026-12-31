@@ -24,13 +24,13 @@ class Xbdm:
     def line(self):
         l = self.f.readline(4096)
         if not l.endswith(b"\n"):
-            raise OSError("connexion fermee")
+            raise OSError("connection closed")
         return l.decode("latin-1").rstrip()
 
     def exactly(self, n):
         b = self.f.read(n)
         if len(b) != n:
-            raise OSError("connexion fermee")
+            raise OSError("connection closed")
         return b
 
     @staticmethod
@@ -59,7 +59,7 @@ class Xbdm:
             if k & 0x8000:
                 break
         if len(out) != n:
-            raise Refused(f"memoire illisible a 0x{addr:08X}")
+            raise Refused(f"unreadable memory at 0x{addr:08X}")
         return out
 
     def write(self, addr, data):
@@ -68,13 +68,13 @@ class Xbdm:
             part = data[i:i + 64]
             r = self.ask(f"setmem addr=0x{addr + i:08X} data={part.hex()}", "200")
             if f"set {len(part)} bytes" not in r:
-                raise Refused("ecriture incomplete : " + r)
+                raise Refused("incomplete write: " + r)
 
     def getfile(self, path, most=64 << 20):
         n = self._start(path)
         if n > most:
             self.cut()                      # le reste arriverait quand meme
-            raise Refused(f"{path} : {n} octets, taille inattendue")
+            raise Refused(f"{path}: {n} bytes, unexpected size")
         return self.exactly(n)
 
     def _start(self, path):
@@ -98,7 +98,7 @@ class Xbdm:
             part = f.read(min(size, 65536))
             if not part:
                 self.cut()                  # la console attend le reste
-                raise Refused(f"{path} : le fichier a change sur le PC pendant l'envoi")
+                raise Refused(f"{path}: the file changed on the PC during the upload")
             self.s.sendall(part)
             size -= len(part)
         self.expect(self.line(), "200")
@@ -128,7 +128,7 @@ def symbol(path, name):
     with open(path, "rb") as f:
         d = f.read()
     if d[:6] != b"\x7fELF\x01\x02":
-        raise Refused(f"{path} : pas un ELF PowerPC 32 bits")
+        raise Refused(f"{path} : not a 32-bit PowerPC ELF")
     off, n = struct.unpack(">I", d[32:36])[0], struct.unpack(">H", d[48:50])[0]
     s = [struct.unpack(">10I", d[off + 40 * i:off + 40 * i + 40]) for i in range(n)]
     for t in s:
@@ -138,4 +138,4 @@ def symbol(path, name):
                 a, value = struct.unpack(">II", d[i:i + 8])
                 if d[text + a:text + a + len(name) + 1] == name.encode() + b"\0":
                     return value
-    raise Refused(f"{path} : pas de {name}, ce n'est pas une version d'essai")
+    raise Refused(f"{path}: no {name}, this is not a test build")

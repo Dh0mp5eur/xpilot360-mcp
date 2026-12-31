@@ -22,11 +22,11 @@ def load(path):
         except tomllib.TOMLDecodeError as e:
             raise Refused(f"{path} : {e}")
     if missing := [k for k in ("folder", "name", "xex", "elf") if not game.get(k)]:
-        raise Refused(f"{path} : il manque {', '.join(missing)}")
+        raise Refused(f"{path} : missing {', '.join(missing)}")
     if not re.fullmatch(r"[\w-]+\.xex", game["name"]) or game["name"].lower() == "default.xex":
-        raise Refused("nom du programme d'essai refuse (jamais default.xex)")
+        raise Refused("test program name refused (never default.xex)")
     if re.search(r'["\r\n]', game["folder"]):
-        raise Refused("dossier du jeu refuse")
+        raise Refused("game folder refused")
     for k in ("xex", "elf"):
         game[k] = os.path.join(at, os.path.expanduser(game[k]))
     if game.get("data"):
@@ -50,7 +50,7 @@ def until(look, press, most, near=NEAR, dark=DARK, pause=time.sleep):
             pause(1)
             continue
         if presses == most:
-            raise Refused(f"ecran attendu jamais vu apres {most} appuis")
+            raise Refused(f"expected screen never seen, presses made: {most}")
         press()
         presses += 1
         blacks = 0
@@ -86,7 +86,7 @@ class Seance:
         self.c, self.game, self.g = console, game, None
         self.remote = f"{game['folder']}\\{game['name']}"
         self.out = out or fresh(game)
-        self.report = {"ok": False, "jeu": game.get("id"), "captures": []}
+        self.report = {"ok": False, "game": game.get("id"), "captures": []}
         self.launched = self.closed = False
         self.looks = 0
 
@@ -96,12 +96,12 @@ class Seance:
         now = self.c.running()
         if resume and now.lower() == self.remote.lower():
             self.g = Game(self.c, self.remote, self.game["elf"])
-            self.launched = self.report["reprise"] = True
-            say("deja en marche : repris sans rien envoyer")
+            self.launched = self.report["resumed"] = True
+            say("already running: picked up without sending anything")
             return
         self._free(now)
         self._send_program(xex)
-        say("lancement")
+        say("launching")
         self.launched = True
         self.c.launch(self.remote)
         self.g = Game(self.c, self.remote, self.game["elf"])
@@ -118,28 +118,28 @@ class Seance:
         kept = os.path.join(self.out, "remplaces")
         data.send(files, todo, set(foreign), kept)
         if foreign:
-            self.report.setdefault("remplaces", []).extend(foreign)
-            self.c.say(f"{len(foreign)} fichiers remplaces sans venir de cet outil, anciens gardes dans {kept} :", ", ".join(foreign[:20]))
-        self.report["envoyes"] = todo
+            self.report.setdefault("replaced", []).extend(foreign)
+            self.c.say(f"files replaced that did not come from this tool: {len(foreign)}, old ones kept in {kept}:", ", ".join(foreign[:20]))
+        self.report["sent"] = todo
         if files:
-            self.c.say(f"donnees : {len(todo)} fichiers envoyes et relus ({sum(files[t][1] for t in todo) / 1e6:.1f} Mo), {len(files) - len(todo)} deja la")
+            self.c.say(f"data: files sent and read back: {len(todo)} ({sum(files[t][1] for t in todo) / 1e6:.1f} MB), already there: {len(files) - len(todo)}")
         else:
-            self.c.say("pas de donnees a envoyer")
+            self.c.say("no data to send")
         self.report["ok"] = True
 
     def _program(self):
         with open(self.game["xex"], "rb") as f:
             xex = f.read()
         if xex[:4] != b"XEX2":
-            raise Refused(f"{self.game['xex']} : pas un .xex")
+            raise Refused(f"{self.game['xex']} : not a .xex")
         symbol(self.game["elf"], "xdev_control")
         os.makedirs(self.out)
         return xex
 
     def _free(self, now):
         if not now.lower().endswith(DASHBOARDS):
-            raise Refused(f"un autre programme est en cours : {now}. Rien n'est fait")
-        self.c.say("depart :", base(now))
+            raise Refused(f"another program is running: {now}. Nothing was done")
+        self.c.say("starting from:", base(now))
 
     def _send_program(self, xex):
         say, folder, name = self.c.say, self.game["folder"], self.game["name"]
@@ -153,16 +153,16 @@ class Seance:
             os.makedirs(os.path.dirname(kept), exist_ok=True)
             with open(kept, "xb") as f:
                 f.write(was)
-            self.report["remplaces"] = [name]
-            say(f"{name} ne venait pas de cet outil : ancien garde dans {kept}")
-        say("sauvegarde :", self._backup(folder, self.game["backup"], os.path.join(self.out, "avant")), "fichiers")
+            self.report["replaced"] = [name]
+            say(f"{name} did not come from this tool: old one kept in {kept}")
+        say("backup, files:", self._backup(folder, self.game["backup"], os.path.join(self.out, "avant")))
         if old != digest:
             with open(self.game["records"], "w") as f:      # avant l'envoi : un envoi coupe reste reconnu ici
                 json.dump(sorted({*known, digest}), f)
             self.c.put(self.remote, xex)
-            say("envoye et relu :", name)
+            say("sent and read back:", name)
         else:
-            say("deja sur la console :", name)
+            say("already on the console:", name)
 
     def _known(self):
         if not os.path.exists(self.game["records"]):
@@ -174,7 +174,7 @@ class Seance:
         n, there = 0, {k.lower(): (k, v) for k, v in self.c.listing(folder).items()}
         for name, is_dir in there.values() if names is None else [there[k.lower()] for k in names if k.lower() in there]:
             if re.search(r"[/\\]", name) or name in ("", ".", ".."):
-                raise Refused("nom de fichier etrange")
+                raise Refused("strange file name")
             os.makedirs(to, exist_ok=True)
             time.sleep(self.c.pause / 10)
             if is_dir:
@@ -188,23 +188,23 @@ class Seance:
 
     def game_on(self):
         if not self.g:
-            raise Refused("aucun jeu lance")
+            raise Refused("no game launched")
         return self.g
 
     def press(self, steps):
         n = self.game_on().press(steps)["pressed"]
-        self.c.say("appuyer :", n, "lectures")
+        self.c.say("press: controller reads:", n)
 
     def press_last(self, steps):
-        done = self.report["ferme_par_le_scenario"] = self.game_on().press_last(steps)
-        self.c.say("appuyer :", "le jeu s'est ferme" if done else "le jeu tourne toujours")
+        done = self.report["closed_by_scenario"] = self.game_on().press_last(steps)
+        self.c.say("press:", "the game closed" if done else "the game is still running")
         if not done:
-            raise Refused("le jeu devait se fermer, il tourne toujours")
+            raise Refused("the game should have closed, it is still running")
 
     def picture(self, name):
         """(image, chemin du PNG) ; ne remplace jamais une image deja prise"""
         if not NAME.fullmatch(name):
-            raise Refused("nom d'image : lettres, chiffres, - et _")
+            raise Refused("picture name: letters, digits, - and _")
         im, path, n = image.untile(self.game_on().capture()), os.path.join(self.out, name + ".png"), 1
         while os.path.exists(path):
             n += 1
@@ -215,7 +215,7 @@ class Seance:
     def capture(self, name):
         im, path = self.picture(name)
         self.report["captures"].append(path)
-        self.c.say("capture :", path)
+        self.c.say("capture:", path)
         return im, path
 
     def look(self, screen):
@@ -226,22 +226,22 @@ class Seance:
 
     @staticmethod
     def _no_mark(screen):
-        raise Refused(f"repere inconnu : {screen}")
+        raise Refused(f"unknown landmark: {screen}")
 
     def until(self, screen, most, steps):
         n = until(lambda: self.look(screen), lambda: self.press(steps), most)
-        self.c.say("ecran", screen, "atteint apres", n, "appuis")
+        self.c.say("screen", screen, "reached, presses made:", n)
 
     def verify(self, screen):
         d = self.look(screen)[0]
         if d > NEAR:
-            raise Refused(f"ce n'est pas l'ecran {screen} (ecart {d:.0f})")
-        self.c.say("ecran", screen, "reconnu")
+            raise Refused(f"this is not the screen {screen} (difference {d:.0f})")
+        self.c.say("screen", screen, "recognised")
 
     def measure(self, seconds):
         r = round(self.game_on().rate(seconds), 2)
-        self.report.setdefault("mesures", []).append(r)
-        self.c.say(f"mesure : {r} images par seconde sur {seconds:g} s" + (" : jeu fige, ou chargement" if not r else ""))
+        self.report.setdefault("measures", []).append(r)
+        self.c.say(f"measure: {r} frames per second over {seconds:g} s" + (": game frozen, or loading" if not r else ""))
         return r
 
     def close(self):
@@ -249,14 +249,14 @@ class Seance:
         if self.launched and not self.closed:
             if self.c.is_running(self.remote):
                 try:
-                    self.report["sortie_propre"] = Game(self.c, self.remote, self.game["elf"]).leave()
+                    self.report["clean_exit"] = Game(self.c, self.remote, self.game["elf"]).leave()
                 except Refused as e:
                     if self.c.is_running(self.remote):
                         raise
                     self.c.say(str(e))
-            self.report["retour"] = self.c.wait_left(self.remote)
+            self.report["returned_to"] = self.c.wait_left(self.remote)
             self.closed, self.g = True, None
-            self.c.say("la console est revenue sur", base(self.report["retour"]))
+            self.c.say("the console is back on", base(self.report["returned_to"]))
             self._log()
 
     def _log(self):
@@ -264,8 +264,8 @@ class Seance:
             return
         path, text = got
         bad = faults(text)
-        self.report["plantage"], self.report["journal"] = bad[:20], path
-        self.c.say("journal :", os.path.basename(path), "- PLANTAGE" if bad else "- pas de plantage note")
+        self.report["crash"], self.report["log"] = bad[:20], path
+        self.c.say("log:", os.path.basename(path), "- CRASH" if bad else "- no crash noted")
 
     def save(self):
         if os.path.isdir(self.out):
@@ -275,9 +275,9 @@ class Seance:
 
 # --- scenarios : un ordre par ligne, # pour les remarques
 ORDERS = """attendre 20 | appuyer droite:120 rien:300 a:120 | capture menu | mesurer 10
-jusqua menu 6 a:120   appuie jusqu'a l'ecran [repere.menu] du .toml, 6 fois au plus
-verifier menu         echec si ce n'est pas cet ecran
-appuyer_fin a:120     cet appui doit fermer le jeu"""
+jusqua menu 6 a:120   press until the screen [repere.menu] of the .toml, 6 times at most
+verifier menu         fail if this is not that screen
+appuyer_fin a:120     this press must close the game"""
 
 
 def scenario(text, marks=None):
@@ -301,11 +301,11 @@ def scenario(text, marks=None):
             screen = rest if order == "verifier" else None
             out.append((order, rest))
         else:
-            raise Refused(f"scenario, ligne {n} : {line.strip()}")
+            raise Refused(f"scenario, line {n}: {line.strip()}")
         if marks is not None and screen and screen not in marks:
-            raise Refused(f"scenario, ligne {n} : repere inconnu, {screen}")
+            raise Refused(f"scenario, line {n}: unknown landmark, {screen}")
     if not out:
-        raise Refused("scenario vide")
+        raise Refused("empty scenario")
     return out
 
 
@@ -318,7 +318,7 @@ def run(console, game, steps, out=None):
         try:
             for order, value in steps:
                 if order == "attendre":
-                    console.say("attendre", value)
+                    console.say("wait", value)
                     console.drop()
                     time.sleep(value)
                 elif order == "jusqua":
@@ -327,11 +327,11 @@ def run(console, game, steps, out=None):
                     dict(appuyer=s.press, appuyer_fin=s.press_last, capture=s.capture, verifier=s.verify, mesurer=s.measure)[order](value)
             r["ok"] = True
         except Refused as e:
-            r["erreur"] = str(e)
+            r["error"] = str(e)
         s.close()
-        r["ok"] = r["ok"] and not r.get("plantage")
+        r["ok"] = r["ok"] and not r.get("crash")
     except (OSError, Refused) as e:
-        r["ok"], r["arret"] = False, str(e) or repr(e)
+        r["ok"], r["stopped"] = False, str(e) or repr(e)
         if isinstance(e, OSError):
             console.cut()
     finally:
