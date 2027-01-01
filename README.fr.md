@@ -134,7 +134,9 @@ programme PC lancé à la main, Aurora comme point de départ, l'effet des gâch
 
 La version 4.1.0 ajoute `xbox_until` et `xbox_verify` : essayés seulement avec la fausse console, **pas sur la vraie console**.
 
-La version 4.2.0 enregistre une séance en scénario : essayée seulement avec la fausse console, **pas sur la vraie console**.
+La version 4.2.0 enregistre une séance en scénario. Essayée le 01/01/2027 sur une vraie console avec Driver : une séance a été
+enregistrée (`xbox_close` a donné le fichier) et ce fichier a été rejoué. **Pas encore essayé sur console** : un appui qui ferme
+le jeu (`press_last`) ; les autres cas (ordre refusé, séance reprise, silence, plantage) n'ont été essayés qu'avec la fausse console.
 
 ## Venir de la version 3
 

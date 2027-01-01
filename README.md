@@ -150,7 +150,9 @@ with a console that was unreachable before the launch).
 
 Version 4.1.0 adds `xbox_until` and `xbox_verify`: tested only against the fake console, **not tried on a real console**.
 
-Version 4.2.0 records a session as a scenario: tested only against the fake console, **not tried on a real console**.
+Version 4.2.0 records a session as a scenario. Tried on 1 January 2027 on a real console with Driver: a session was recorded
+(`xbox_close` gave the file) and that file was replayed. **Not yet tried on a console**: a press that closes the game
+(`press_last`); the other cases (refused order, resumed session, silence, crash) were only tested against the fake console.
 
 ## Coming from version 3
 
