@@ -215,9 +215,8 @@ Version 4.4.0 adds controller 2. Tried on 1 January 2027 on a real console with 
 and 2 in turn moved through the menu, neither was seen unplugged, and the recorded session replayed with the same pictures.
 **Not yet tried on a console**: without a real controller, a game that does not read controller 2, `press_last pad2`, a two-player game.
 
-Version 4.5.0 adds the frame times. Tried on 1 and 2 January 2027 on a real console with Driver: in the menu, while driving (60 s) and
-across a loading (75 s). **Not yet tried on a console**: a game frozen at the end of the measure; a measure of several minutes was only
-tested sped up. `game/` has changed: **rebuild the test build** to get them.
+Version 4.5.0 adds the frame times. Tried on 1 and 2 January 2027 on a real console with Driver: in the menu, while driving (60 s),
+across a loading (75 s) and for 10 minutes. **Not yet tried on a console**: a game frozen at the end of the measure. `game/` has changed: **rebuild the test build** to get them.
 
 Version 4.6.0 adds presses during a measure. Tried on 2 January 2027 on a real console with Driver: a city chosen with `buttons`, its
 loading (about 4 s) seen from the start of a 20 s measure. **Not yet tried on a console**: `pad`, the order in a scenario, presses not over

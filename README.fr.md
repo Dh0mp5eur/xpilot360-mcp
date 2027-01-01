@@ -201,8 +201,7 @@ manettes 2, 1 et 2, tour à tour, ont déplacé le menu, aucune n'a été vue d�
 **Pas encore essayé sur console** : sans vraie manette, un jeu qui ne lit pas la manette 2, `press_last pad2`, une partie à deux.
 
 La version 4.5.0 ajoute le temps de chaque image. Essayée les 01 et 02/01/2027 sur une vraie console avec Driver : au menu, en conduite
-(60 s) et pendant un chargement (75 s). **Pas encore essayé sur console** : un jeu figé à la fin de la mesure ; une mesure de plusieurs
-minutes n'a été essayée qu'en accéléré. `game/` a changé : **reconstruire le jeu d'essai** pour avoir ces temps.
+(60 s), pendant un chargement (75 s) et pendant 10 minutes. **Pas encore essayé sur console** : un jeu figé à la fin de la mesure. `game/` a changé : **reconstruire le jeu d'essai** pour avoir ces temps.
 
 La version 4.6.0 ajoute les appuis pendant une mesure. Essayée le 02/01/2027 sur une vraie console avec Driver : une ville choisie avec
 `buttons`, son chargement (environ 4 s) vu dès le début d'une mesure de 20 s. **Pas encore essayé sur console** : `pad`, l'ordre dans un
