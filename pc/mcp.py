@@ -241,7 +241,7 @@ class Server:
         if self.s:
             raise Refused("a session is open: xbox_close first")
         game = self.pick(game)
-        r = session.run(self.c, game, session.scenario(scenario, game["landmark"]))
+        r = session.run(self.c, game, scenario)
         self.c.say("PASSED (no error: look at the pictures anyway)" if r["ok"] else "FAILED")
         self.c.say(json.dumps(r, ensure_ascii=False))
         return []
@@ -301,7 +301,7 @@ class Server:
         if method == "initialize":
             asked = p.get("protocolVersion")
             return dict(protocolVersion=asked if asked in VERSIONS else VERSIONS[-1], capabilities=dict(tools={}),
-                        serverInfo=dict(name="xpilot360-mcp", version="4.2.0"), instructions=INSTRUCTIONS)
+                        serverInfo=dict(name="xpilot360-mcp", version="4.3.0"), instructions=INSTRUCTIONS)
         if method == "ping":
             return {}
         if method == "tools/list":

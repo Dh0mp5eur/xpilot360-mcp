@@ -66,6 +66,17 @@ every order, so it is there even if the console goes silent or the server stops;
   closed by hand just after a press is taken to have been closed by that press.
 - A session picked up on a running game says so at the top: its scenario does not start from the beginning.
 
+## The report
+
+`results/<date>/report.json` says what happened. So that two runs can be compared later, it also keeps:
+
+- `program`: the digest of the test program, the same as in `uploads.json`. Missing when a session picks up a game that is
+  already running: nothing tells which build it is.
+- `scenario`: the path of `scenario.txt`, the scenario that was run, or the one recorded from the session.
+- `measure_seconds`: the duration asked for each of the `measures`, in the same order.
+
+Reports from before 4.3.0 do not have all of these. Nothing compares two runs yet.
+
 ## Adding it to a port
 
 1. In its `CMakeLists.txt`, after the target, then build in another folder with `-DXPILOT_DIR=<this folder>`:
@@ -153,6 +164,9 @@ Version 4.1.0 adds `xbox_until` and `xbox_verify`: tested only against the fake 
 Version 4.2.0 records a session as a scenario. Tried on 1 January 2027 on a real console with Driver: a session was recorded
 (`xbox_close` gave the file) and that file was replayed. **Not yet tried on a console**: a press that closes the game
 (`press_last`); the other cases (refused order, resumed session, silence, crash) were only tested against the fake console.
+
+Version 4.3.0 adds the program, the scenario and the durations to the report: tested only against the fake console, **not tried
+on a real console**.
 
 ## Coming from version 3
 

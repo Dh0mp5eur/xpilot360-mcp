@@ -165,6 +165,7 @@ class Session:
             say("sent and read back:", name)
         else:
             say("already on the console:", name)
+        self.report["program"] = digest             # the same digest as in uploads.json
 
     def _known(self):
         if not os.path.exists(self.game["records"]):
@@ -260,6 +261,7 @@ class Session:
     def measure(self, seconds):
         r = round(self.game_on().rate(seconds), 2)
         self.report.setdefault("measures", []).append(r)
+        self.report.setdefault("measure_seconds", []).append(seconds)       # one for each of the measures
         self.c.say(f"measure: {r} frames per second over {seconds:g} s" + (": game frozen, or loading" if not r else ""))
         return r
 
@@ -285,6 +287,17 @@ class Session:
         bad = faults(text)
         self.report["crash"], self.report["log"] = bad, path
         self.c.say("log:", os.path.basename(path), "- CRASH" if bad else "- no crash noted")
+
+    def played(self, text):
+        """keeps the scenario that was run, comments included, next to the report"""
+        if os.path.isdir(self.out):
+            path = os.path.join(self.out, "scenario.txt")
+            try:
+                with open(path, "w", encoding="utf-8", errors="replace") as f:
+                    f.write(text)
+                self.report["scenario"] = path
+            except OSError as e:            # the report must still be written
+                self.c.say(f"scenario not written: {e}")
 
     def save(self):
         if os.path.isdir(self.out):
@@ -328,8 +341,9 @@ def scenario(text, marks=None):
     return out
 
 
-def run(console, game, steps, out=None):
-    """a whole scenario; returns the report, raises nothing for what the console refuses"""
+def run(console, game, text, out=None):
+    """a whole scenario; returns the report, raises nothing for what the console refuses. A bad scenario is refused before any contact"""
+    steps = scenario(text, game["landmark"])
     s = Session(console, game, out)
     r = s.report
     try:
@@ -358,5 +372,6 @@ def run(console, game, steps, out=None):
             console.drop()
         except OSError:
             pass
+        s.played(text)
         s.save()
     return r

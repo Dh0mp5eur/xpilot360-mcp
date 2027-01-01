@@ -1,5 +1,5 @@
 """test_mcp.py <folder with guest>: the real server, spoken to over stdio, in front of the fake console."""
-import base64, glob, io, json, os, subprocess, sys, tempfile, time
+import base64, glob, hashlib, io, json, os, subprocess, sys, tempfile, time
 from concurrent.futures import ThreadPoolExecutor
 from PIL import Image
 from fake_console import D, Fake, GUEST, OMNI, XEX
@@ -58,6 +58,8 @@ def t_play(port):
     c.end(); c2 = Client(port)                                                          # the assistant's session ended: taken up again
     ok, text, _ = c2.tool("xbox_launch"); assert ok and "picked up" in text and len(k.sent) == 1, text
     ok, text, _ = c2.tool("xbox_close"); assert ok and "no crash" in text and "exit: status 0" in text and k.title == OMNI, text
+    first, again = (json.load(open(glob.glob(x.tmp + "/results/*/report.json")[0])) for x in (c, c2))
+    assert first["program"] == hashlib.sha256(XEX).hexdigest()[:16] and again["resumed"] and "program" not in again, (first, again)   # picked up: unknown
     ok, text, _ = c2.tool("xbox_close"); assert not ok and "no session" in text, text
     c2.end(); k.end()
 

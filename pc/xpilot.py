@@ -9,7 +9,7 @@ XBOX_HOST=<address> xpilot.py mcp <game.toml>...            MCP server for an as
 """
 import fcntl, json, os, sys, tempfile
 from console import Console
-from session import Session, fetch_log, fresh, load, run, scenario
+from session import Session, fetch_log, fresh, load, run
 from xbdm import Refused
 
 
@@ -63,8 +63,8 @@ def main(args):
                     raise Refused("no log on the console")
                 return print(got[1], "\nlog:", got[0])
             with open(args[2]) as f:
-                steps = scenario(f.read(), game["landmark"])
-            r = run(c, game, steps)
+                text = f.read()
+            r = run(c, game, text)
             print("PASSED" if r["ok"] else "FAILED", json.dumps(r, ensure_ascii=False))
             sys.exit(not r["ok"])
     except (OSError, Refused) as e:

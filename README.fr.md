@@ -53,6 +53,17 @@ réussi, pas de fichier.
   jeu fermé à la main juste après un appui est considéré comme fermé par cet appui.
 - Une séance reprise sur un jeu déjà lancé le dit en tête : son scénario ne part pas du début.
 
+## Le rapport
+
+`results/<date>/report.json` dit ce qui s'est passé. Pour pouvoir comparer deux essais plus tard, il garde aussi :
+
+- `program` : l'empreinte du programme d'essai, la même que dans `uploads.json`. Absente quand une séance reprend un jeu déjà
+  lancé : rien ne dit quelle version tourne.
+- `scenario` : le chemin de `scenario.txt`, le scénario joué, ou celui enregistré pendant la séance.
+- `measure_seconds` : la durée demandée pour chacune des mesures (`measures`), dans le même ordre.
+
+Les rapports d'avant la 4.3.0 n'ont pas tout cela. Rien ne compare encore deux essais.
+
 ## Ajouter à un portage
 
 1. Dans son `CMakeLists.txt`, après la cible, puis construire dans un autre dossier avec `-DXPILOT_DIR=<ce dossier>` :
@@ -137,6 +148,9 @@ La version 4.1.0 ajoute `xbox_until` et `xbox_verify` : essayés seulement avec 
 La version 4.2.0 enregistre une séance en scénario. Essayée le 01/01/2027 sur une vraie console avec Driver : une séance a été
 enregistrée (`xbox_close` a donné le fichier) et ce fichier a été rejoué. **Pas encore essayé sur console** : un appui qui ferme
 le jeu (`press_last`) ; les autres cas (ordre refusé, séance reprise, silence, plantage) n'ont été essayés qu'avec la fausse console.
+
+La version 4.3.0 ajoute au rapport le programme, le scénario et les durées : essayée seulement avec la fausse console, **pas sur
+la vraie console**.
 
 ## Venir de la version 3
 

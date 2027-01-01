@@ -1,5 +1,5 @@
 """test_session.py <folder with guest>: whole tests on the fake console."""
-import os, sys, tempfile, time
+import hashlib, json, os, sys, tempfile, time
 from concurrent.futures import ThreadPoolExecutor
 from fake_console import AURORA, D, Fake, GUEST, OMNI, XEX
 import console, image, session, xbdm
@@ -10,9 +10,9 @@ def go(i, steps, known=True, old=None, **kw):
     k = Fake(port, **kw); xex = os.path.join(tmp, "t.xex"); open(xex, "wb").write(XEX)
     if old: k.files[D + "\\test.xex"] = old
     rec = os.path.join(tmp, "uploads.json")
-    if old and known: import hashlib, json; json.dump([hashlib.sha256(old).hexdigest()[:16]], open(rec, "w"))
+    if old and known: json.dump([hashlib.sha256(old).hexdigest()[:16]], open(rec, "w"))
     c = console.Console("127.0.0.1", port, pause=.1, switch=6, say=lambda *a: says.append(" ".join(map(str, a))))
-    r = session.run(c, dict(folder=D, name="test.xex", xex=xex, elf=GUEST, backup=["config.dat", "saves"], landmark={}, records=rec), session.scenario(steps), os.path.join(tmp, "out"))
+    r = session.run(c, dict(folder=D, name="test.xex", xex=xex, elf=GUEST, backup=["config.dat", "saves"], landmark={}, records=rec), steps, os.path.join(tmp, "out"))
     k.end(); assert k.files[D + "\\default.xex"] == b"original"; return k, r, tmp, says
 
 def t_whole(i):
@@ -22,6 +22,7 @@ def t_whole(i):
     from PIL import Image
     one = [Image.open(p).getcolors(99) for p in r["captures"]]
     assert all(o and len(o) == 1 for o in one) and one[0] != one[1], one       # a single frame's number everywhere
+    assert r["program"] == hashlib.sha256(XEX).hexdigest()[:16] and "measures" not in r and "measure_seconds" not in r, r
     o = os.path.join(tmp, "out"); assert open(o + "/backup/saves/1.sav").read() == "one" and "exit: status 0" in open(o + "/test.log").read()
 
 def t_quits(i):
@@ -34,7 +35,7 @@ def t_omni(i):
     k, r, _, _ = go(i, "capture a", title=OMNI); assert r["ok"] and k.boots == [D + "\\test.xex"] and k.sent and k.title == OMNI, (r, k.boots)
 
 def t_other_game(i):
-    k, r, _, _ = go(i, "capture a", title=r"\Device\Harddisk0\Partition1\Games\Other\default.xex"); assert "another program" in r["stopped"] and not k.boots and not k.sent, r
+    k, r, _, _ = go(i, "capture a", title=r"\Device\Harddisk0\Partition1\Games\Other\default.xex"); assert "another program" in r["stopped"] and "program" not in r and not k.boots and not k.sent, r
 
 def t_foreign_file(i):
     k, r, tmp, _ = go(i, "capture a", old=b"XEX2yours", known=False); assert r["ok"] and r["replaced"] == ["test.xex"] and k.files[D + "\\test.xex"] == XEX, r
@@ -81,7 +82,10 @@ def t_mute(i):
     raise AssertionError("did not stop")
 
 def t_measure(i):
-    k, r, _, _ = go(i, "measure 3"); assert r["ok"] and 30 < r["measures"][0] < 70, r
+    k, r, tmp, _ = go(i, "measure 3\nmeasure 1.5   # shorter"); assert r["ok"] and 30 < r["measures"][0] < 70, r
+    assert r["measure_seconds"] == [3, 1.5] and len(r["measures"]) == 2, r
+    assert r["scenario"] == tmp + "/out/scenario.txt" and open(r["scenario"]).read() == "measure 3\nmeasure 1.5   # shorter", r
+    assert json.load(open(tmp + "/out/report.json")) == r
 
 def t_marks(i):
     session.scenario("verify menu", {"menu": 1})
