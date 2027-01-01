@@ -204,8 +204,9 @@ La version 4.5.0 ajoute le temps de chaque image. Essayée les 01 et 02/01/2027 
 (60 s) et pendant un chargement (75 s). **Pas encore essayé sur console** : un jeu figé à la fin de la mesure ; une mesure de plusieurs
 minutes n'a été essayée qu'en accéléré. `game/` a changé : **reconstruire le jeu d'essai** pour avoir ces temps.
 
-La version 4.6.0 ajoute les appuis pendant une mesure : essayée seulement avec la fausse console, **pas sur la vraie console**. `game/`
-n'a pas changé : rien à reconstruire. `xbox_measure` n'est plus déclaré en lecture seule : un assistant peut demander avant de l'utiliser.
+La version 4.6.0 ajoute les appuis pendant une mesure. Essayée le 02/01/2027 sur une vraie console avec Driver : une ville choisie avec
+`buttons`, son chargement (environ 4 s) vu dès le début d'une mesure de 20 s. **Pas encore essayé sur console** : `pad`, l'ordre dans un
+scénario, des appuis pas finis ou pas lus à la fin. `game/` n'a pas changé : rien à reconstruire. `xbox_measure` n'est plus déclaré en lecture seule : un assistant peut demander avant de l'utiliser.
 
 ## Venir de la version 3
 

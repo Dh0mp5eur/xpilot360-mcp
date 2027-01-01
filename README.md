@@ -219,8 +219,9 @@ Version 4.5.0 adds the frame times. Tried on 1 and 2 January 2027 on a real cons
 across a loading (75 s). **Not yet tried on a console**: a game frozen at the end of the measure; a measure of several minutes was only
 tested sped up. `game/` has changed: **rebuild the test build** to get them.
 
-Version 4.6.0 adds presses during a measure: tested only against the fake console, **not tried on a real console**. `game/` has not
-changed: no need to rebuild. `xbox_measure` is no longer declared read-only: an assistant may ask before using it.
+Version 4.6.0 adds presses during a measure. Tried on 2 January 2027 on a real console with Driver: a city chosen with `buttons`, its
+loading (about 4 s) seen from the start of a 20 s measure. **Not yet tried on a console**: `pad`, the order in a scenario, presses not over
+or not read at the end. `game/` has not changed: no need to rebuild. `xbox_measure` is no longer declared read-only: an assistant may ask before using it.
 
 ## Coming from version 3
 
