@@ -22,7 +22,7 @@ Git: it contains the console's address).
 | `xbox_screenshot` | returns the picture |
 | `xbox_until` | presses until a known screen appears, returns the picture |
 | `xbox_verify` | says whether this is a known screen, returns the picture |
-| `xbox_measure` | frames per second, and the stutters: the longest frame, the frames that took too long, and when; can press buttons meanwhile |
+| `xbox_measure` | frames per second, and the stutters: the longest frame, the frames that took too long, and when; the memory, and whether it rises steadily; can press buttons meanwhile |
 | `xbox_close` | closes the game, returns the log, the crashes and the path of the recorded scenario |
 | `xbox_log` | copies the log to the PC at any time, even without a session; returns the end of it, or the lines that contain a given text |
 | `xbox_run_scenario` | a whole test run, repeatable |
@@ -104,6 +104,35 @@ too long (over 41.7 ms): 3 of 294: 66.7 ms at 2.1 s, 183.4 ms at 6.2 s, 50.0 ms 
   measure, and nothing is logged, allocated or waited for at each frame.
 - **A test build from before 4.5.0** still works, with the average alone and a message: rebuild it to get the frame times.
 
+## Memory
+
+`xbox_measure` and the `measure` order also give the memory, to spot leaks:
+
+```
+memory: malloc 41.2 MB at the start, 42.2 MB at the end, highest 44.0 MB at 12.0 s, +512 KB per minute
+memory: free 380.1 MB at the start, 379.1 MB at the end, lowest 377.0 MB at 12.0 s, +512 KB per minute taken
+memory: steady rise until the end: malloc 498 KB per minute, pages taken 505 KB per minute. Not a proof of a leak: a loading or a cache does it too, measure for longer
+```
+
+| | Counts | Does not count |
+|---|---|---|
+| `malloc` (`mallinfo`) | the blocks not yet freed (`malloc`, `new`), small and large, with malloc's own overhead | what does not go through malloc: textures and other GPU memory (`xsdk_gpu_alloc`), thread stacks, `mmap`, the program and its static variables |
+| `free` (`MmQueryStatistics`) | the 4 KB pages that the kernel has left for the game: textures, stacks and the program are all in what was taken | what happens inside memory already taken: a freed small block often stays with the game, and a small leak may fill old holes before taking a page |
+
+- **A leak in textures** shows in `free` alone; a small leak in blocks shows in `malloc` first.
+- **The heap is not taken in one block**: xSDK only reserves addresses at the start, and takes pages as the heap grows. But a game
+  that allocates one big block and shares it out itself hides its leaks from both numbers.
+- **Per minute**: from start to end, so a single loading counts in it. **Steady rise**: the measure is cut in six, and the
+  lowest of each part is above that of the part before; its rate leaves out the first part. It needs 30 s or more. Memory that
+  rises and then stays level is not reported, nor is a leak that comes in rare steps, for example one at each loading:
+  for that one, come back to the same place after each loading, measure, and compare the ends.
+- **When**: the game looks about once a second, as a frame ends, never at each frame, because `mallinfo` holds malloc's lock
+  while it goes through the free blocks. The start is the last look before the measure. A peak between two looks, or during a
+  loading that shows no frame, is not seen. `slowest_read_ms` in the report says what the slowest look cost the game.
+- **The first capture** takes 3.6 MB, kept until the game ends: take one before measuring, not during.
+- **In the game**: 20 KB more, for the last 1024 looks (17 minutes).
+- **A test build from before 4.7.0** still works, with a message that the memory is not available: **rebuild the test build** to get it.
+
 ## The report
 
 `results/<date>/report.json` says what happened. So that two runs can be compared later, it also keeps:
@@ -115,6 +144,8 @@ too long (over 41.7 ms): 3 of 294: 66.7 ms at 2.1 s, 183.4 ms at 6.2 s, 50.0 ms 
 - `measure_frames` (since 4.5.0): the frame times of each of the `measures`, in the same order, or `null` when the test build does not
   give them. `worst` lists the 10 longest of the frames that took `too_long`, in order of time. `longest_ms` and `too_long` leave
   out the frames in `after_capture`, and the one that was not over (`frozen_at_end_s`).
+- `measure_memory` (since 4.7.0): the memory during each of the `measures`, in the same order, or `null` when the test build does not
+  give it. Sizes are in KB. `steady_per_minute_kb` is 0 when there is no steady rise, and `null` when the measure is too short to tell.
 
 Reports from before 4.3.0 do not have all of these. Nothing compares two runs yet.
 
@@ -162,7 +193,7 @@ Scenario orders, one per line (`#` starts a comment), as in `examples/menu.txt`:
 | `press right:120 none:300 a:120` | press these buttons |
 | `press pad2 start:120` | the same on controller 2; `pad2` also goes before the presses of `until`, `measure` and `press_last` |
 | `capture menu` | take a picture named `menu` |
-| `measure 10` | measure the frame rate and the frame times for 10 seconds |
+| `measure 10` | measure the frame rate, the frame times and the memory for 10 seconds |
 | `measure 20 a:120` | the same for 20 seconds, pressing once the measure has begun |
 | `until menu 6 a:120` | press until the screen `[landmark.menu]` of the `.toml` appears, 6 times at most |
 | `verify menu` | fail if this is not that screen |
@@ -221,6 +252,9 @@ across a loading (75 s) and for 10 minutes. **Not yet tried on a console**: a ga
 Version 4.6.0 adds presses during a measure. Tried on 2 January 2027 on a real console with Driver: a city chosen with `buttons`, its
 loading (about 4 s) seen from the start of a 20 s measure. **Not yet tried on a console**: `pad`, the order in a scenario, presses not over
 or not read at the end. `game/` has not changed: no need to rebuild. `xbox_measure` is no longer declared read-only: an assistant may ask before using it.
+
+Version 4.7.0 adds the memory: tested only against the fake console, **not tried on a real console**; what a look costs there is not
+known yet. `game/` has changed: **rebuild the test build** to get it.
 
 ## Coming from version 3
 

@@ -2,7 +2,7 @@
 import hashlib, json, os, sys, tempfile, time
 from concurrent.futures import ThreadPoolExecutor
 from fake_console import AURORA, D, Fake, GUEST, OMNI, XEX
-import console, frames, image, session, xbdm
+import console, frames, image, memory, session, xbdm
 
 
 def go(i, steps, known=True, old=None, **kw):
@@ -22,7 +22,7 @@ def t_whole(i):
     from PIL import Image
     one = [Image.open(p).getcolors(99) for p in r["captures"]]
     assert all(o and len(o) == 1 for o in one) and one[0] != one[1], one       # a single frame's number everywhere
-    assert r["program"] == hashlib.sha256(XEX).hexdigest()[:16] and "measures" not in r and "measure_seconds" not in r and "measure_frames" not in r, r
+    assert r["program"] == hashlib.sha256(XEX).hexdigest()[:16] and "measures" not in r and "measure_seconds" not in r and "measure_frames" not in r and "measure_memory" not in r, r
     o = os.path.join(tmp, "out"); assert open(o + "/backup/saves/1.sav").read() == "one" and "exit: status 0" in open(o + "/test.log").read()
 
 def t_quits(i):
@@ -100,6 +100,9 @@ def t_measure(i):
     assert json.load(open(tmp + "/out/report.json")) == r
     f = r["measure_frames"]; assert len(f) == 2 and 14 < f[0]["usual_ms"] < 30 and f[0]["frames"] > 90 and not f[0]["frozen_at_end_s"], f
     assert f[0]["too_long"] < 15 and f[0]["after_capture"] == 0, f                      # a busy PC is late now and then
+    m = r["measure_memory"]; assert len(m) == 2 and 20 <= m[0]["samples"] <= 34 and 2.5 < m[0]["seconds"] < 3.5, m     # not at every frame
+    assert m[0]["malloc"] == dict(start_kb=30720, end_kb=30720, highest_kb=30720, highest_at=0, per_minute_kb=0, steady_per_minute_kb=0), m
+    assert m[0]["free"] == dict(start_kb=369280, end_kb=369280, lowest_kb=369280, lowest_at=0, taken_per_minute_kb=0, steady_per_minute_kb=0), m
 
 def t_study(i):                  # exact times, without a console
     a, b = 16667, 33333
@@ -113,6 +116,47 @@ def t_study(i):                  # exact times, without a console
     r = frames.study([], 3); assert r["frames"] == 0 and r["usual_ms"] is None and r["frozen_at_end_s"] == 3 and len(frames.lines(r)) == 1, r
     r = frames.study(([a] * 59 + [50000]) * 600, 620); assert r["frames"] == 36000 and r["too_long"] == 600 and len(r["worst"]) == 10, r
     assert "600 of 36000, the 10 longest" in frames.lines(r)[1], frames.lines(r)
+
+def t_memory_study(i):           # one reading a second, exact numbers, without a console
+    def study(used): return memory.study([(float(s), 400000 - -(-u // 64) * 64, u, 90) for s, u in enumerate(used)])
+    r = study([5000] * 60); assert r["malloc"]["per_minute_kb"] == r["malloc"]["steady_per_minute_kb"] == r["free"]["steady_per_minute_kb"] == 0 and len(memory.lines(r)) == 2, r
+    r = study([5000 + 10 * s for s in range(61)]); m = r["malloc"]                     # steady
+    assert (m["start_kb"], m["end_kb"], m["highest_kb"], m["highest_at"], m["per_minute_kb"], m["steady_per_minute_kb"]) == (5000, 5600, 5600, 60, 600, 600), r
+    assert r["free"]["steady_per_minute_kb"] > 500 and "Not a proof" in memory.lines(r)[-1], r
+    r = study([5000 + 10 * s + 3000 * (s % 3) for s in range(60)]); assert 500 < r["malloc"]["steady_per_minute_kb"] < 700, r    # under a saw tooth
+    r = study([5000 + 2000 * min(s, 8) for s in range(60)]); m = r["malloc"]           # a loading, then stable
+    assert m["steady_per_minute_kb"] == 0 and m["highest_kb"] == 21000 and m["highest_at"] == 8 and m["per_minute_kb"] > 0 and len(memory.lines(r)) == 2, r
+    r = study([5000 + 2000 * min(s, 8) + 10 * s for s in range(60)]); assert 500 < r["malloc"]["steady_per_minute_kb"] < 700, r  # a loading, then a rise: the rise alone
+    r = study([9000 - 10 * s for s in range(60)]); assert r["malloc"]["steady_per_minute_kb"] == 0 and r["malloc"]["per_minute_kb"] == -600, r
+    r = study([5000 + 900 * (s * 7 % 5) for s in range(60)]); assert r["malloc"]["steady_per_minute_kb"] == 0, r
+    r = study([5000 + 10 * s for s in range(10)]); assert r["malloc"]["steady_per_minute_kb"] is None and "too short" in memory.lines(r)[-1], r
+    r = study([5000]); assert r["malloc"]["per_minute_kb"] is None and memory.lines(r), r
+    r = study([]); assert r["samples"] == 0 and r["malloc"] is None and len(memory.lines(r)) == 1, r
+
+def t_memory_pick(i):            # which readings belong to a measure, as the list and the counts go round
+    top = 1 << 32
+    def pick(rows, a, b): return [x[0] for x in memory.pick(b"".join(memory.NOTE.pack(f % top, int(s * 1e6) % top, 100, 4096, 5) for f, s in rows) + bytes(40), a, b)]
+    rows = [(600 + 60 * k, 4290 + k) for k in range(10)]                               # the clock goes round after 4294.97 s
+    assert pick(rows, 700, 900) == [0, 1, 2, 3] and pick(rows[5:] + rows[:5], 700, 900) == [0, 1, 2, 3]        # the one just before is the start
+    assert pick([(f - 800, s) for f, s in rows], top - 100, 100) == [0, 1, 2, 3]
+    assert pick([(600, 10), (660, 40), (720, 41)], 610, 800) == [0, 1]                  # the one before is too old: a loading went by
+    assert pick(rows, 5000, 5100) == [] and pick([], 0, 50) == []
+
+def t_memory_grows(i):
+    k, r, _, says = go(i, "measure 4", letters="g"); m = r["measure_memory"][0]; assert r["ok"], r
+    for x in (m["malloc"]["per_minute_kb"], m["malloc"]["steady_per_minute_kb"], m["free"]["taken_per_minute_kb"], m["free"]["steady_per_minute_kb"]): assert 27000 < x < 33000, m
+    assert m["malloc"]["end_kb"] - m["malloc"]["start_kb"] > 1500 and m["free"]["start_kb"] - m["free"]["end_kb"] > 1500, m
+    assert any("steady rise" in s and "Not a proof" in s for s in says), says
+
+def t_memory_loading(i):         # pressed from the start of the measure: the start is from before the rise
+    k, r, _, says = go(i, "measure 5 lb:100"); m = r["measure_memory"][0]; assert r["ok"], r
+    assert m["malloc"]["start_kb"] == 30720 and m["malloc"]["end_kb"] == m["malloc"]["highest_kb"] == 36864 and 1 < m["malloc"]["highest_at"] < 3.5, m
+    assert m["free"]["end_kb"] == m["free"]["lowest_kb"] == 369280 - 6144 and m["malloc"]["steady_per_minute_kb"] == m["free"]["steady_per_minute_kb"] == 0, m
+    assert not any("steady rise" in s for s in says), says
+
+def t_before_memory(i):          # a build from 4.5.0 or 4.6.0: the frame times, without the memory
+    k, r, _, says = go(i, "measure 1", letters="n"); assert r["ok"] and r["measure_memory"] == [None] and r["measure_frames"][0]["frames"] > 20, r
+    assert any("memory: not available in this test build" in s for s in says), says
 
 def t_stutter(i):
     k, r, _, says = go(i, "press l3:100\nmeasure 4"); f = r["measure_frames"][0]; assert r["ok"] and f["too_long"] >= 2, r
@@ -139,7 +183,7 @@ def t_measure_unread(i):         # controller 2 is not read: what was measured i
     assert any("press dropped, controller 1 works again" in s for s in says) and "1000" not in k.printed, (says, k.printed)
 
 def t_old_build(i):
-    k, r, _, says = go(i, "capture a\nmeasure 2", letters="o"); assert r["ok"] and 30 < r["measures"][0] < 70 and r["measure_frames"] == [None], r
+    k, r, _, says = go(i, "capture a\nmeasure 2", letters="o"); assert r["ok"] and 30 < r["measures"][0] < 70 and r["measure_frames"] == r["measure_memory"] == [None], r
     assert any("not in this test build, rebuild it" in s for s in says), says
 
 def game(i, **kw):
@@ -151,12 +195,12 @@ def t_capture_while_measuring(i):
     k, g, _ = game(i, letters="s")
     def capture():
         time.sleep(1); c = console.Console("127.0.0.1", 27600 + i, pause=.1); console.Game(c, D + "\\test.xex", GUEST).capture(); c.drop()
-    with ThreadPoolExecutor(1) as ex: t = ex.submit(capture); _, f = g.rate(4); t.result()
+    with ThreadPoolExecutor(1) as ex: t = ex.submit(capture); _, f, _ = g.rate(4); t.result()
     k.end(); assert f["after_capture"] == 1 and f["longest_ms"] < 300 and not f["frozen_at_end_s"], f
 
 def t_long(i):                   # 600 s at 60 a second, sped up: the list, then the count itself, go round
     k, g, says = game(i, rate=2000, first=(1 << 32) - 2000)
-    try: r, f = g.rate(12)
+    try: r, f, _ = g.rate(12)
     except xbdm.Lost: raise AssertionError(f"the fake game ended: {k.ended}, {k.printed[-200:]!r}")
     assert f and abs(f["frames"] / 12 - r) < r / 10 and f["frames"] > 6000 and f["usual_ms"] < 2 and not f["frozen_at_end_s"], (r, f, says); k.end()
 

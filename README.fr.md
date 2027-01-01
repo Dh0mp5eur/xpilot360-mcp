@@ -22,7 +22,7 @@ Une fois le jeu préparé (partie suivante), copier `examples/mcp.json` en `.mcp
 | `xbox_screenshot` | rend l'image |
 | `xbox_until` | appuie jusqu'à voir un écran connu, rend l'image |
 | `xbox_verify` | dit si c'est bien un écran connu, rend l'image |
-| `xbox_measure` | images par seconde, et les saccades : l'image la plus longue, les images trop longues, et à quel moment ; peut appuyer pendant ce temps |
+| `xbox_measure` | images par seconde, et les saccades : l'image la plus longue, les images trop longues, et à quel moment ; la mémoire, et si elle monte régulièrement ; peut appuyer pendant ce temps |
 | `xbox_close` | ferme le jeu, rend le journal, les plantages et le chemin du scénario enregistré |
 | `xbox_log` | copie le journal sur le PC à tout moment, même sans séance ; rend la fin, ou les lignes qui contiennent un texte |
 | `xbox_run_scenario` | un essai entier, répétable |
@@ -92,6 +92,35 @@ too long (over 41.7 ms): 3 of 294: 66.7 ms at 2.1 s, 183.4 ms at 6.2 s, 50.0 ms 
   mesure ; à chaque image, ni journal, ni allocation, ni attente.
 - **Un jeu d'essai d'avant la 4.5.0** marche encore, avec la moyenne seule et un message : le reconstruire pour avoir ces temps.
 
+## Mémoire
+
+`xbox_measure` et l'ordre `measure` donnent aussi la mémoire, pour repérer les fuites :
+
+```
+memory: malloc 41.2 MB at the start, 42.2 MB at the end, highest 44.0 MB at 12.0 s, +512 KB per minute
+memory: free 380.1 MB at the start, 379.1 MB at the end, lowest 377.0 MB at 12.0 s, +512 KB per minute taken
+memory: steady rise until the end: malloc 498 KB per minute, pages taken 505 KB per minute. Not a proof of a leak: a loading or a cache does it too, measure for longer
+```
+
+| | Compte | Ne compte pas |
+|---|---|---|
+| `malloc` (`mallinfo`) | les blocs pas encore libérés (`malloc`, `new`), petits et gros, avec ce que malloc ajoute lui-même | ce qui ne passe pas par malloc : textures et autre mémoire graphique (`xsdk_gpu_alloc`), piles des fils d'exécution, `mmap`, le programme et ses variables statiques |
+| `free` (`MmQueryStatistics`) | les pages de 4 Ko que le noyau garde libres pour le jeu : textures, piles et programme sont tous dans ce qui est pris | ce qui se passe dans la mémoire déjà prise : un petit bloc libéré reste souvent au jeu, et une petite fuite peut remplir d'anciens trous avant de prendre une page |
+
+- **Une fuite de textures** ne se voit que dans `free` ; une petite fuite de blocs se voit d'abord dans `malloc`.
+- **Le tas n'est pas pris d'un bloc** : xSDK ne réserve au départ que des adresses, et prend les pages quand le tas grandit. Mais un
+  jeu qui alloue un gros bloc et le partage lui-même cache ses fuites aux deux chiffres.
+- **Par minute** (`per minute`) : du début à la fin, un seul chargement y compte donc. **Hausse régulière** (`steady rise`) : la
+  mesure est coupée en six, et le plus bas de chaque partie dépasse celui de la partie d'avant ; son rythme ne compte pas la
+  première partie. Il faut 30 s ou plus. Une mémoire qui monte puis reste stable n'est pas signalée, ni une fuite par rares
+  paliers, par exemple une à chaque chargement : pour celle-là, revenir au même endroit après chaque chargement, mesurer, et comparer les fins.
+- **Le moment** : le jeu regarde environ une fois par seconde, à la fin d'une image, jamais à chaque image, car `mallinfo` garde
+  le verrou de malloc pendant qu'il parcourt les blocs libres. Le début est la dernière lecture avant la mesure. Un pic entre deux
+  lectures, ou pendant un chargement qui n'affiche rien, n'est pas vu. `slowest_read_ms`, dans le rapport, dit ce que la lecture la plus lente a coûté au jeu.
+- **La première capture** prend 3,6 Mo, gardés jusqu'à la fin du jeu : en faire une avant de mesurer, pas pendant.
+- **Dans le jeu** : 20 Ko de plus, pour les 1024 dernières lectures (17 minutes).
+- **Un jeu d'essai d'avant la 4.7.0** marche encore, avec un message qui dit que la mémoire n'est pas disponible : **reconstruire le jeu de test** pour l'avoir.
+
 ## Le rapport
 
 `results/<date>/report.json` dit ce qui s'est passé. Pour pouvoir comparer deux essais plus tard, il garde aussi :
@@ -103,6 +132,8 @@ too long (over 41.7 ms): 3 of 294: 66.7 ms at 2.1 s, 183.4 ms at 6.2 s, 50.0 ms 
 - `measure_frames` (depuis la 4.5.0) : le temps des images pour chacune des mesures (`measures`), dans le même ordre, ou `null` si le
   jeu d'essai ne le donne pas. `worst` liste les 10 plus longues des images trop longues (`too_long`), dans l'ordre du temps.
   `longest_ms` et `too_long` ne comptent ni les images de `after_capture`, ni celle qui n'était pas finie (`frozen_at_end_s`).
+- `measure_memory` (depuis la 4.7.0) : la mémoire pendant chacune des mesures (`measures`), dans le même ordre, ou `null` si le jeu
+  d'essai ne la donne pas. Tailles en Ko. `steady_per_minute_kb` vaut 0 sans hausse régulière, et `null` si la mesure est trop courte pour le dire.
 
 Les rapports d'avant la 4.3.0 n'ont pas tout cela. Rien ne compare encore deux essais.
 
@@ -148,7 +179,7 @@ Ordres d'un scénario, un par ligne (`#` commence une remarque), comme dans `exa
 | `press right:120 none:300 a:120` | appuie |
 | `press pad2 start:120` | pareil sur la manette 2 ; `pad2` se met aussi avant les appuis de `until`, `measure` et `press_last` |
 | `capture menu` | prend une image nommée `menu` |
-| `measure 10` | mesure les images par seconde et le temps de chaque image pendant 10 secondes |
+| `measure 10` | mesure les images par seconde, le temps de chaque image et la mémoire pendant 10 secondes |
 | `measure 20 a:120` | pareil pendant 20 secondes, en appuyant une fois la mesure commencée |
 | `until menu 6 a:120` | appuie jusqu'à l'écran `[landmark.menu]` du `.toml`, 6 fois au plus |
 | `verify menu` | échec si ce n'est pas cet écran |
@@ -206,6 +237,9 @@ La version 4.5.0 ajoute le temps de chaque image. Essayée les 01 et 02/01/2027 
 La version 4.6.0 ajoute les appuis pendant une mesure. Essayée le 02/01/2027 sur une vraie console avec Driver : une ville choisie avec
 `buttons`, son chargement (environ 4 s) vu dès le début d'une mesure de 20 s. **Pas encore essayé sur console** : `pad`, l'ordre dans un
 scénario, des appuis pas finis ou pas lus à la fin. `game/` n'a pas changé : rien à reconstruire. `xbox_measure` n'est plus déclaré en lecture seule : un assistant peut demander avant de l'utiliser.
+
+La version 4.7.0 ajoute la mémoire : essayée seulement avec la fausse console, **pas encore sur la vraie console** ; ce qu'une
+lecture y coûte n'est pas encore connu. `game/` a changé : **reconstruire le jeu de test** pour l'avoir.
 
 ## Venir de la version 3
 

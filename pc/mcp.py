@@ -57,7 +57,8 @@ def tools(games):
              "Only the [landmark.…] screens of the game's .toml: " + marks,
              inputSchema=_obj(["screen"], screen=screen), annotations=dict(readOnlyHint=True)),
         dict(name="xbox_measure", description="Counts the game's frames per second, and finds the stutters: the longest frame, the frames "
-             "that took too long and when. It is the pace of the game, not what the TV shows. With `buttons`, presses once the measure has begun: "
+             "that took too long and when. It is the pace of the game, not what the TV shows. Also gives the memory at the start, at the end and at its "
+             "highest, and says if it rises steadily: a sign, not a proof, of a leak (30 s or more to tell). With `buttons`, presses once the measure has begun: "
              "the way to measure a loading, as xbox_press only returns when it is over.",
              inputSchema=_obj(seconds=_num(1, 120, "duration, 10 by default"), pad=pad,
                               buttons=text("presses to play from the start of the measure, for example a:120; none by default. They must not last longer than it"))),
@@ -315,7 +316,7 @@ class Server:
         if method == "initialize":
             asked = p.get("protocolVersion")
             return dict(protocolVersion=asked if asked in VERSIONS else VERSIONS[-1], capabilities=dict(tools={}),
-                        serverInfo=dict(name="xpilot360-mcp", version="4.6.0"), instructions=INSTRUCTIONS)
+                        serverInfo=dict(name="xpilot360-mcp", version="4.7.0"), instructions=INSTRUCTIONS)
         if method == "ping":
             return {}
         if method == "tools/list":

@@ -3,7 +3,7 @@
 Everything is kept in results/<date>/ next to the game's .toml. The same code serves the scenarios and the MCP server.
 """
 import hashlib, json, os, re, time, tomllib
-import frames, image, upload
+import frames, image, memory, upload
 from console import DASHBOARDS, Game, base
 from pad import length, parse, which
 from xbdm import Refused, symbol
@@ -261,13 +261,14 @@ class Session:
     def measure(self, seconds, steps=(), pad=1):
         """the presses, if any, are played during the measure, from its start"""
         fits(steps, seconds)
-        r, each = self.game_on().rate(seconds, steps, pad)
+        r, each, mem = self.game_on().rate(seconds, steps, pad)
         r = round(r, 2)
         self.report.setdefault("measures", []).append(r)
         self.report.setdefault("measure_seconds", []).append(seconds)       # one for each of the measures
         self.report.setdefault("measure_frames", []).append(each)          # None: a test build from before 4.5.0
+        self.report.setdefault("measure_memory", []).append(mem)           # None: from before 4.7.0
         self.c.say(f"measure: {r} frames per second over {seconds:g} s" + (": game frozen, or loading" if not r else ""))
-        for l in frames.lines(each) if each else ():
+        for l in (frames.lines(each) if each else []) + (memory.lines(mem) if mem else []):
             self.c.say(l)
         if steps:                           # last: what was measured is kept even if the game read nothing
             n, over = self.g.pressed(pad)

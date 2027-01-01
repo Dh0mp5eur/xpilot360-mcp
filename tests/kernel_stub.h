@@ -12,6 +12,12 @@ uint32_t xsdk_gpu_fence(void);
 NTSTATUS xsdk_gpu_wait(uint32_t fence, uint32_t timeout_ms);
 volatile uint32_t *xsdk_present_pixels(uint32_t address);
 int xsdk_launch(const char *path, const void *data, size_t size);
+typedef struct { uint32_t size; struct { uint32_t available_pages; } title; } MM_QUERY_STATISTICS_RESULT;
+NTSTATUS MmQueryStatistics(MM_QUERY_STATISTICS_RESULT *statistics);
+#define mallinfo fake_mallinfo		/* not glibc's: guest.c plays a game that allocates */
+struct mallinfo { size_t uordblks, hblkhd; };
+struct mallinfo mallinfo(void);
+#define XDEV_MEMORY_EVERY_US 100000u		/* ten times as often as in a game: shorter tests */
 /* exit() here would wait for the lock of the FILE the fake XBDM's thread is reading from: nothing of the kind in a real game */
 #include <unistd.h>
 #define exit _exit

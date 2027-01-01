@@ -1,5 +1,6 @@
 /* A fake game and a fake XBDM in one PowerPC program (qemu-ppc): guest <port> <polls a second, 0 flat out> <pad there> <reads player 2> [letters] [first frame's number]
- * Letters: o, an old build without the frames' times; s, a capture takes 0.3 s. l3 makes this game stutter, r3 freezes it.
+ * Letters: o, an old build without the frames' times or the memory; n, one without the memory; s, a capture takes 0.3 s;
+ * g, the memory grows by 500 KB a second; lb makes it grow by 4 MB a second for 1.5 s, as a loading does. l3 makes this game stutter, r3 freezes it.
  * setmem writes byte by byte with a pause between bytes, as the console's does (worse, on purpose). */
 #include <arpa/inet.h>
 #include <errno.h>
@@ -37,12 +38,31 @@ int xsdk_launch(const char *path, const void *d, size_t n)
 	if (strstr(path, "absent")) { errno = ENOENT; return -1; }
 	printf("LAUNCHED %s\n", path); fflush(stdout); _exit(0);
 }
+/* 20 MB in the heap and 10 MB in large blocks, then what grows. The kernel's pages go by 64 KB, as sbrk takes them */
+static int s_grows; static volatile uint64_t s_loading;
+static uint64_t now_ms(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (uint64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000; }
+struct mallinfo mallinfo(void)
+{
+	static uint64_t begun; const uint64_t now = now_ms(); struct mallinfo m = { 20 << 20, 10 << 20 };
+
+	if (!begun) begun = now;
+	if (s_grows) m.uordblks += (now - begun) * 500 * 1024 / 1000;
+	if (s_loading) m.hblkhd += (now - s_loading < 1500 ? now - s_loading : 1500) * 4096 * 1024 / 1000;
+	return m;
+}
+NTSTATUS MmQueryStatistics(MM_QUERY_STATISTICS_RESULT *r)
+{
+	const struct mallinfo m = mallinfo();
+
+	if (r->size != sizeof(*r)) return -1;
+	r->title.available_pages = 100000 - (m.uordblks + m.hblkhd + 65535) / 65536 * 16; return 0;
+}
 /* l3: 0.2 s lost 1 s later, and 0.4 s lost 1 s after the first; r3: no frame any more, 1 s later */
 static void stumble(uint32_t buttons)
 {
-	static uint64_t begun; static uint32_t what, done; struct timespec t; uint64_t ms;
+	static uint64_t begun; static uint32_t what, done; const uint64_t ms = now_ms();
 
-	clock_gettime(CLOCK_MONOTONIC, &t); ms = (uint64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+	if (buttons & 0x100 && !s_loading) s_loading = ms;
 	if (!what && (what = buttons & 0xC0)) begun = ms;
 	if (!what || ms < begun + 1000 * (done + 1)) return;
 	if (what & 0x80) for (;;) pause();
@@ -86,6 +106,8 @@ int main(int c, char **v)
 	int l = socket(AF_INET, SOCK_STREAM, 0), one = 1; pthread_t t; char q[600];
 	struct sockaddr_in a = { .sin_family = AF_INET, .sin_port = htons(atoi(v[1])), .sin_addr.s_addr = htonl(INADDR_LOOPBACK) };
 	if (c > 5 && strchr(v[5], 'o')) xdev_control.times_address = xdev_control.times_count = 0;
+	if (c > 5 && strpbrk(v[5], "on")) xdev_control.memory_address = xdev_control.memory_count = 0;
+	s_grows = c > 5 && strchr(v[5], 'g');
 	s_slow = c > 5 && strchr(v[5], 's'); if (c > 6) xdev_control.frames = strtoul(v[6], 0, 0);
 	s_rate = atoi(v[2]); s_there = atoi(v[3]); s_two = atoi(v[4]);
 	setsockopt(l, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));

@@ -4,7 +4,7 @@ Never: delete, touch default.xex, start on top of another game, insist when the 
 silent (it only retries, spaced out, during the change of program that it asked for).
 """
 import os, re, struct, time
-import frames, image
+import frames, image, memory
 from pad import Pad
 from xbdm import Lost, Refused, Xbdm, symbol
 
@@ -212,7 +212,7 @@ class Game:
         raise Refused("the game's count of frames makes no sense")
 
     def rate(self, seconds, steps=(), pad=1):
-        """(frames per second, frames.study or None), noted by the game; the connection is closed during the measurement.
+        """(frames per second, frames.study or None, memory.study or None), noted by the game; the connection is closed during the measurement.
         The presses, if any, are given to the game once the measurement has begun; self.pressed() says what became of them"""
         self.played = False
         self.check()
@@ -228,8 +228,9 @@ class Game:
         self.c.link()
         b, end = self.frames()
         self.check()
-        times = self.times(a, b)
-        return ((b - a) % (1 << 32)) / (end - start), None if times is None else frames.study(times, end - start)
+        times, notes = self.times(a, b), self.memory(a, b)
+        return (((b - a) % (1 << 32)) / (end - start), None if times is None else frames.study(times, end - start),
+                None if notes is None else memory.study(notes))
 
     def pressed(self, pad=1):
         """(reads of the controller while pressed, whether the presses are over), for those given during rate"""
@@ -250,6 +251,14 @@ class Game:
                 return struct.unpack(f">{n}I", data)
         self.c.say(f"frame times: more than the {count} frames that the game keeps, measure for a shorter time")
         return None
+
+    def memory(self, a, b):
+        """what the game noted of its memory from frame a to b, b excluded: memory.pick; None, and says why, if it notes nothing"""
+        address, count = struct.unpack(">2I", self.c.link().read(self.at + 184, 8))
+        if not address or not count:
+            self.c.say("memory: not available in this test build, rebuild it to get it")
+            return None
+        return memory.pick(self.block(address, memory.NOTE.size * count), a, b)
 
     def block(self, address, size):
         return b"".join(self.c.link().read(address + i, min(65536, size - i)) for i in range(0, size, 65536))

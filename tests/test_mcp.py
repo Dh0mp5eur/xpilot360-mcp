@@ -58,7 +58,7 @@ def t_play(port):
     ok, text, im = c.tool("xbox_screenshot", name="a"); assert ok and im and "/a.png" in text, text
     ok, text, im = c.tool("xbox_screenshot", name="a"); assert ok and "/a-2.png" in text, text                   # nothing written over
     ok, text, im = c.tool("xbox_screenshot", name="../a"); assert not ok, text
-    ok, text, _ = c.tool("xbox_measure", seconds=2); assert ok and 30 < float(text.split()[1]) < 70 and "frames: usually" in text and "too long (over" in text, text
+    ok, text, _ = c.tool("xbox_measure", seconds=2); assert ok and 30 < float(text.split()[1]) < 70 and "frames: usually" in text and "memory: malloc 30.0 MB at the start" in text and "too long (over" in text, text
     c.end(); c2 = Client(port)                                                          # the assistant's session ended: taken up again
     ok, text, _ = c2.tool("xbox_launch"); assert ok and "picked up" in text and len(k.sent) == 1, text
     ok, text, _ = c2.tool("xbox_close"); assert ok and "no crash" in text and "exit: status 0" in text and k.title == OMNI, text
