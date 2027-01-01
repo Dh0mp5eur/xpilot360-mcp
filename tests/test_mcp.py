@@ -80,6 +80,20 @@ def t_log(port):
     ok, text, _ = c.tool("xbox_close"); assert ok and "exit: status 0" in text, text
     c.end(); k.end()
 
+def t_log_faults(port):           # the handler's own lines are no crash; a crash is given whole
+    k, c = Fake(port), Client(port); log = D + "\\test.log"
+    start = ["[fault] handler installed", "[fault] no handler: a crash will leave no trace", "[fault] no RtlSetVectoredExceptionHandler (C0000139): faults stay silent"]
+    k.files[log] = "\n".join(start + ["end"]).encode()
+    ok, text, _ = c.tool("xbox_log", lines=1); assert ok and "no crash noted" in text and "CRASH" not in text, text
+    crash = (["[fault] code C0000005 at 82123450, lr 82123448, reading 0000000C, hardware thread 0"] + [f"[fault] r{r:<2}" + " 00000000" * 8 for r in range(0, 32, 8)]
+             + [f"[fault] called from {0x82100000 + 16 * n:08X}" for n in range(16)])
+    k.files[log] = "\n".join(start + crash + ["end"]).encode()
+    ok, text, _ = c.tool("xbox_log", lines=1); assert ok and "CRASH, lines: 21" in text and "\n".join(crash) in text and start[0] not in text, text
+    assert c.tool("xbox_launch")[0]; k.files[log] += ("\n".join(start + crash) + "\n").encode(); k.game.kill(); time.sleep(1)
+    ok, text, _ = c.tool("xbox_close"); assert ok and "- CRASH" in text, text
+    p, = glob.glob(c.tmp + "/results/*/report.json"); assert json.load(open(p))["crash"] == crash, open(p).read()
+    c.end(); k.end()
+
 def t_upload(port):
     k, c = Fake(port), Client(port); c.end(); d = c.tmp + "/data"; os.makedirs(d + "/a/b"); big = bytes(range(256)) * 1000
     def put(name, data): open(f"{d}/{name}", "wb").write(data)

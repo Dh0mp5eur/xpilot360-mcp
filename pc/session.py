@@ -10,6 +10,8 @@ from xbdm import Refused, symbol
 
 NAME = re.compile(r"[\w-]{1,40}")
 NEAR, DARK = 12, 3
+# what a port says of its fault handler when it starts: not a crash
+HANDLER = re.compile(r"\[fault\] (no handler|no RtlSetVectoredExceptionHandler|handler installed)")
 
 
 def load(path):
@@ -66,7 +68,7 @@ def fresh(game, end=""):
 
 
 def faults(text):
-    return [l for l in text.splitlines() if "[fault]" in l and "no handler" not in l]
+    return [l for l in text.splitlines() if "[fault]" in l and not HANDLER.search(l)]
 
 
 def fetch_log(console, game, out):
@@ -281,7 +283,7 @@ class Session:
             return
         path, text = got
         bad = faults(text)
-        self.report["crash"], self.report["log"] = bad[:20], path
+        self.report["crash"], self.report["log"] = bad, path
         self.c.say("log:", os.path.basename(path), "- CRASH" if bad else "- no crash noted")
 
     def save(self):

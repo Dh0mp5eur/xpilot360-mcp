@@ -231,7 +231,7 @@ class Server:
         path, text = got
         kept, bad = [l for l in text.splitlines() if search.lower() in l.lower()], session.faults(text)
         self.c.say(f"log: {path}", f"- CRASH, lines: {len(bad)}" if bad else "- no crash noted")
-        for l in bad[:20]:
+        for l in bad:
             self.c.say(l)
         shown = kept[-int(lines):]
         self.c.say(f"lines shown: {len(shown)} of {len(kept)}" + (f" containing \"{search}\"" if search else "") + ":\n" + "\n".join(shown))
