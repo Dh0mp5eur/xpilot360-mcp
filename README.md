@@ -182,7 +182,9 @@ Version 4.2.0 records a session as a scenario. Tried on 1 January 2027 on a real
 Version 4.3.0 adds the program, the scenario and the durations to the report: tested only against the fake console, **not tried
 on a real console**.
 
-Version 4.4.0 adds controller 2: tested only against the fake console, **not tried on a real console**. `game/` has not changed.
+Version 4.4.0 adds controller 2. Tried on 1 January 2027 on a real console with Driver and two real controllers on: controllers 2, 1
+and 2 in turn moved through the menu, neither was seen unplugged, and the recorded session replayed with the same pictures.
+**Not yet tried on a console**: without a real controller, a game that does not read controller 2, `press_last pad2`, a two-player game.
 
 ## Coming from version 3
 

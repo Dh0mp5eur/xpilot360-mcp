@@ -165,7 +165,9 @@ le jeu (`press_last`) ; les autres cas (ordre refusé, séance reprise, silence,
 La version 4.3.0 ajoute au rapport le programme, le scénario et les durées : essayée seulement avec la fausse console, **pas sur
 la vraie console**.
 
-La version 4.4.0 ajoute la manette 2 : essayée seulement avec la fausse console, **pas sur la vraie console**. `game/` n'a pas changé.
+La version 4.4.0 ajoute la manette 2. Essayée le 01/01/2027 sur une vraie console avec Driver et deux vraies manettes allumées : les
+manettes 2, 1 et 2, tour à tour, ont déplacé le menu, aucune n'a été vue débranchée, et la séance enregistrée a été rejouée avec les mêmes images.
+**Pas encore essayé sur console** : sans vraie manette, un jeu qui ne lit pas la manette 2, `press_last pad2`, une partie à deux.
 
 ## Venir de la version 3
 
