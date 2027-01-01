@@ -8,7 +8,7 @@ NOTE = struct.Struct(">5I")     # frame, at_us, free_pages, malloc_bytes, read_u
 ROUND = 1 << 32
 JUST_BEFORE = 2_000_000         # microseconds: an older reading says nothing of the start
 PARTS, EACH = 6, 4              # a steady rise: the lowest of each part is above that of the part before
-LEAST = 16                      # KB in all: less is not worth saying
+LEAST = 16                      # KB after the first part: less is not worth saying
 
 
 def pick(data, a, b):
@@ -51,7 +51,7 @@ def steady(points):
     if n < PARTS * EACH:
         return None
     low = [min(points[n * k // PARTS:n * (k + 1) // PARTS], key=lambda p: p[1]) for k in range(PARTS)]
-    if low[-1][1] - low[0][1] < LEAST or any(y[1] <= x[1] for x, y in zip(low, low[1:])):
+    if low[-1][1] - low[1][1] < LEAST or any(y[1] <= x[1] for x, y in zip(low, low[1:])):
         return 0
     return round((low[-1][1] - low[1][1]) / (low[-1][0] - low[1][0]) * 60)
 

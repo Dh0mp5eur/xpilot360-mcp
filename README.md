@@ -123,7 +123,7 @@ memory: steady rise until the end: malloc 498 KB per minute, pages taken 505 KB 
 - **The heap is not taken in one block**: xSDK only reserves addresses at the start, and takes pages as the heap grows. But a game
   that allocates one big block and shares it out itself hides its leaks from both numbers.
 - **Per minute**: from start to end, so a single loading counts in it. **Steady rise**: the measure is cut in six, and the
-  lowest of each part is above that of the part before; its rate leaves out the first part. It needs 30 s or more. Memory that
+  lowest of each part is above that of the part before; its rate leaves out the first part, and less than 16 KB after it is not reported. It needs 30 s or more. Memory that
   rises and then stays level is not reported, nor is a leak that comes in rare steps, for example one at each loading:
   for that one, come back to the same place after each loading, measure, and compare the ends.
 - **When**: the game looks about once a second, as a frame ends, never at each frame, because `mallinfo` holds malloc's lock
@@ -253,8 +253,9 @@ Version 4.6.0 adds presses during a measure. Tried on 2 January 2027 on a real c
 loading (about 4 s) seen from the start of a 20 s measure. **Not yet tried on a console**: `pad`, the order in a scenario, presses not over
 or not read at the end. `game/` has not changed: no need to rebuild. `xbox_measure` is no longer declared read-only: an assistant may ask before using it.
 
-Version 4.7.0 adds the memory: tested only against the fake console, **not tried on a real console**; what a look costs there is not
-known yet. `game/` has changed: **rebuild the test build** to get it.
+Version 4.7.0 adds the memory. Tried on 2 January 2027 on a real console with Driver: 30 s in the menu, 60 s of driving, three loadings of the
+same city in a row, 60 s without moving; a look cost the game 0.04 ms at most. **Not yet tried on a console**: a real leak, a measure of several
+minutes, a build from before 4.7.0. `game/` has changed: **rebuild the test build** to get it.
 
 ## Coming from version 3
 

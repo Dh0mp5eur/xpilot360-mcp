@@ -112,7 +112,7 @@ memory: steady rise until the end: malloc 498 KB per minute, pages taken 505 KB 
   jeu qui alloue un gros bloc et le partage lui-même cache ses fuites aux deux chiffres.
 - **Par minute** (`per minute`) : du début à la fin, un seul chargement y compte donc. **Hausse régulière** (`steady rise`) : la
   mesure est coupée en six, et le plus bas de chaque partie dépasse celui de la partie d'avant ; son rythme ne compte pas la
-  première partie. Il faut 30 s ou plus. Une mémoire qui monte puis reste stable n'est pas signalée, ni une fuite par rares
+  première partie, et moins de 16 Ko après elle n'est pas signalé. Il faut 30 s ou plus. Une mémoire qui monte puis reste stable n'est pas signalée, ni une fuite par rares
   paliers, par exemple une à chaque chargement : pour celle-là, revenir au même endroit après chaque chargement, mesurer, et comparer les fins.
 - **Le moment** : le jeu regarde environ une fois par seconde, à la fin d'une image, jamais à chaque image, car `mallinfo` garde
   le verrou de malloc pendant qu'il parcourt les blocs libres. Le début est la dernière lecture avant la mesure. Un pic entre deux
@@ -238,8 +238,9 @@ La version 4.6.0 ajoute les appuis pendant une mesure. Essayée le 02/01/2027 su
 `buttons`, son chargement (environ 4 s) vu dès le début d'une mesure de 20 s. **Pas encore essayé sur console** : `pad`, l'ordre dans un
 scénario, des appuis pas finis ou pas lus à la fin. `game/` n'a pas changé : rien à reconstruire. `xbox_measure` n'est plus déclaré en lecture seule : un assistant peut demander avant de l'utiliser.
 
-La version 4.7.0 ajoute la mémoire : essayée seulement avec la fausse console, **pas encore sur la vraie console** ; ce qu'une
-lecture y coûte n'est pas encore connu. `game/` a changé : **reconstruire le jeu de test** pour l'avoir.
+La version 4.7.0 ajoute la mémoire. Essayée le 02/01/2027 sur une vraie console avec Driver : 30 s au menu, 60 s de conduite, trois
+chargements de suite de la même ville, 60 s sans bouger ; une lecture a coûté au jeu 0,04 ms au plus. **Pas encore essayé sur console** : une vraie
+fuite, une mesure de plusieurs minutes, un jeu d'avant la 4.7.0. `game/` a changé : **reconstruire le jeu de test** pour l'avoir.
 
 ## Venir de la version 3
 

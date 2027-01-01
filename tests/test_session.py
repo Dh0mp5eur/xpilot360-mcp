@@ -127,6 +127,7 @@ def t_memory_study(i):           # one reading a second, exact numbers, without 
     r = study([5000 + 2000 * min(s, 8) for s in range(60)]); m = r["malloc"]           # a loading, then stable
     assert m["steady_per_minute_kb"] == 0 and m["highest_kb"] == 21000 and m["highest_at"] == 8 and m["per_minute_kb"] > 0 and len(memory.lines(r)) == 2, r
     r = study([5000 + 2000 * min(s, 8) + 10 * s for s in range(60)]); assert 500 < r["malloc"]["steady_per_minute_kb"] < 700, r  # a loading, then a rise: the rise alone
+    r = study([22876 + 8900 * min(s, 4) + s // 3 for s in range(31)]); assert r["malloc"]["steady_per_minute_kb"] == 0, r        # seen on the console: a few KB after a loading
     r = study([9000 - 10 * s for s in range(60)]); assert r["malloc"]["steady_per_minute_kb"] == 0 and r["malloc"]["per_minute_kb"] == -600, r
     r = study([5000 + 900 * (s * 7 % 5) for s in range(60)]); assert r["malloc"]["steady_per_minute_kb"] == 0, r
     r = study([5000 + 10 * s for s in range(10)]); assert r["malloc"]["steady_per_minute_kb"] is None and "too short" in memory.lines(r)[-1], r
