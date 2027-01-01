@@ -12,8 +12,14 @@ typedef struct
 	/* The same, exit_path written first; empty: just end, the console goes to its default dashboard. exit_error: errno where the title couldn't be started; the game goes on. */
 	uint32_t exit_want, exit_error;
 	char exit_path[128];
-	uint32_t reserved[4];
+	/* The game's, never changed; 0 in builds from before 4.5.0. times[n % times_count] is the time in microseconds between
+	 * the ends of frames n - 1 and n, written before `frames` goes from n to n + 1: below `frames`, all are complete. */
+	uint32_t times_address, times_count;
+	uint32_t reserved[2];
 } XdevControl;
+
+/* In a time: the game stood still for the PC (a picture was copied), so it says nothing of the game's own pace */
+#define XDEV_TIME_PAUSED 0x80000000u
 
 _Static_assert(sizeof(XdevControl) == 192, "pc/console.py knows this layout");
 #endif

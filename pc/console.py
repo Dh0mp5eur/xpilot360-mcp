@@ -4,7 +4,7 @@ Never: delete, touch default.xex, start on top of another game, insist when the 
 silent (it only retries, spaced out, during the change of program that it asked for).
 """
 import os, re, struct, time
-import image
+import frames, image
 from pad import Pad
 from xbdm import Lost, Refused, Xbdm, symbol
 
@@ -199,18 +199,47 @@ class Game:
             raise Refused("capture: " + ERRNO.get(r["shot_error"], str(r["shot_error"])))
         if (r["width"], r["height"], r["bytes"]) != (image.WIDTH, image.HEIGHT, image.BYTES):
             raise Refused("unexpected picture")
-        return b"".join(self.c.link().read(r["address"] + i, min(65536, r["bytes"] - i)) for i in range(0, r["bytes"], 65536))
+        return self.block(r["address"], r["bytes"])
+
+    def frames(self):
+        """(frames presented, when it was read). Read until two readings agree: one may fall while the game changes it"""
+        n, t = self.control()["frames"], time.monotonic()
+        for _ in range(10):
+            again, later = self.control()["frames"], time.monotonic()
+            if (again - n) % (1 << 32) < 128:       # a mix of two values is off by 256 at least, or goes back
+                return n, t
+            n, t = again, later
+        raise Refused("the game's count of frames makes no sense")
 
     def rate(self, seconds):
-        """frames per second, counted by the game; the connection is closed during the measurement"""
+        """(frames per second, frames.study or None), noted by the game; the connection is closed during the measurement"""
         self.check()
-        a, t = self.control()["frames"], time.monotonic()
+        a, start = self.frames()
         self.c.drop()
-        time.sleep(max(0, t + seconds - time.monotonic()))
+        time.sleep(max(0, start + seconds - time.monotonic()))
         self.c.link()
-        b, t = self.control()["frames"], time.monotonic() - t
+        b, end = self.frames()
         self.check()
-        return ((b - a) % (1 << 32)) / t
+        times = self.times(a, b)
+        return ((b - a) % (1 << 32)) / (end - start), None if times is None else frames.study(times, end - start)
+
+    def times(self, a, b):
+        """the time of each frame from a to b, b excluded; None, and says why, if the game does not have them"""
+        address, count = struct.unpack(">2I", self.c.link().read(self.at + 176, 8))
+        if not address or not count:
+            self.c.say("frame times: not in this test build, rebuild it to get them")
+            return None
+        n, first = (b - a) % (1 << 32), a % count
+        if n < count:
+            head = min(n, count - first)            # the list goes round
+            data = self.block(address + 4 * first, 4 * head) + self.block(address, 4 * (n - head))
+            if (self.frames()[0] - a) % (1 << 32) < count:      # the game went on: was the start written over?
+                return struct.unpack(f">{n}I", data)
+        self.c.say(f"frame times: more than the {count} frames that the game keeps, measure for a shorter time")
+        return None
+
+    def block(self, address, size):
+        return b"".join(self.c.link().read(address + i, min(65536, size - i)) for i in range(0, size, 65536))
 
     def leave(self, wait=5):
         """the game closes itself, as when one quits; otherwise the console closes it. True if the exit is clean"""

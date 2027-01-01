@@ -1,4 +1,5 @@
-/* A fake game and a fake XBDM in one PowerPC program (qemu-ppc): guest <port> <polls a second, 0 flat out> <pad there> <reads player 2>
+/* A fake game and a fake XBDM in one PowerPC program (qemu-ppc): guest <port> <polls a second, 0 flat out> <pad there> <reads player 2> [letters] [first frame's number]
+ * Letters: o, an old build without the frames' times; s, a capture takes 0.3 s. l3 makes this game stutter, r3 freezes it.
  * setmem writes byte by byte with a pause between bytes, as the console's does (worse, on purpose). */
 #include <arpa/inet.h>
 #include <errno.h>
@@ -8,8 +9,10 @@
 #include <string.h>
 #include <unistd.h>
 #include "kernel_stub.h"
+#include "xdev_control.h"
+extern volatile XdevControl xdev_control;
 uint32_t __wrap_XamInputGetState(uint32_t, uint32_t, INPUT_STATE *);
-static int s_rate, s_there, s_two;
+static int s_rate, s_there, s_two, s_slow;
 uint32_t __real_XamInputGetState(uint32_t u, uint32_t f, INPUT_STATE *s)
 {
 	(void)f; memset(s, 0, sizeof(*s));
@@ -26,13 +29,24 @@ NTSTATUS __real_xsdk_present_begin(uint32_t *a, uint32_t t) { (void)t; *a = 0x10
 void __real_xsdk_present_end(void) { s_frame++; }
 uint32_t xsdk_gpu_resolve_bytes(uint32_t w, uint32_t h) { return w * ((h + 31) & ~31u) * 4; }
 uint32_t xsdk_gpu_fence(void) { return s_frame; }
-NTSTATUS xsdk_gpu_wait(uint32_t f, uint32_t t) { (void)t; fill(f); return 0; }
+NTSTATUS xsdk_gpu_wait(uint32_t f, uint32_t t) { (void)t; if (s_slow) usleep(300000); fill(f); return 0; }
 volatile uint32_t *xsdk_present_pixels(uint32_t a) { return s_front[a - 0x1000]; }
 int xsdk_launch(const char *path, const void *d, size_t n)
 {
 	(void)d; (void)n;
 	if (strstr(path, "absent")) { errno = ENOENT; return -1; }
 	printf("LAUNCHED %s\n", path); fflush(stdout); _exit(0);
+}
+/* l3: 0.2 s lost 1 s later, and 0.4 s lost 1 s after the first; r3: no frame any more, 1 s later */
+static void stumble(uint32_t buttons)
+{
+	static uint64_t begun; static uint32_t what, done; struct timespec t; uint64_t ms;
+
+	clock_gettime(CLOCK_MONOTONIC, &t); ms = (uint64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+	if (!what && (what = buttons & 0xC0)) begun = ms;
+	if (!what || ms < begun + 1000 * (done + 1)) return;
+	if (what & 0x80) for (;;) pause();
+	if (done < 2) usleep(200000 * ++done);
 }
 static void *game(void *p)
 {
@@ -62,6 +76,7 @@ static void *game(void *p)
 			__wrap_xsdk_present_begin(&at, 0); __wrap_xsdk_present_end();
 			if (s_frame > 2 && s_filled + 2 < s_frame) s_filled = s_frame - 2;	/* the "GPU" went on, unseen */
 			usleep(1000000 / s_rate);
+			stumble(s.gamepad.buttons | last.buttons);
 		}
 	}
 	return 0;
@@ -70,7 +85,9 @@ int main(int c, char **v)
 {
 	int l = socket(AF_INET, SOCK_STREAM, 0), one = 1; pthread_t t; char q[600];
 	struct sockaddr_in a = { .sin_family = AF_INET, .sin_port = htons(atoi(v[1])), .sin_addr.s_addr = htonl(INADDR_LOOPBACK) };
-	(void)c; s_rate = atoi(v[2]); s_there = atoi(v[3]); s_two = atoi(v[4]);
+	if (c > 5 && strchr(v[5], 'o')) xdev_control.times_address = xdev_control.times_count = 0;
+	s_slow = c > 5 && strchr(v[5], 's'); if (c > 6) xdev_control.frames = strtoul(v[6], 0, 0);
+	s_rate = atoi(v[2]); s_there = atoi(v[3]); s_two = atoi(v[4]);
 	setsockopt(l, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
 	if (bind(l, (void *)&a, sizeof(a)) || listen(l, 4)) return 1;
 	pthread_create(&t, 0, game, 0);

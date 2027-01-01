@@ -56,7 +56,8 @@ def tools(games):
         dict(name="xbox_verify", description="Says whether the game is showing a known screen, then returns the picture. "
              "Only the [landmark.…] screens of the game's .toml: " + marks,
              inputSchema=_obj(["screen"], screen=screen), annotations=dict(readOnlyHint=True)),
-        dict(name="xbox_measure", description="Counts the game's frames per second, without slowing it down.",
+        dict(name="xbox_measure", description="Counts the game's frames per second, and finds the stutters: the longest frame, the frames "
+             "that took too long and when. It is the pace of the game, not what the TV shows.",
              inputSchema=_obj(seconds=_num(1, 120, "duration, 10 by default")), annotations=dict(readOnlyHint=True)),
         dict(name="xbox_close", description="Closes the game cleanly, waits for the dashboard, returns the end of the log and the crashes noted, "
              "and the path of the scenario written from the session.",
@@ -304,7 +305,7 @@ class Server:
         if method == "initialize":
             asked = p.get("protocolVersion")
             return dict(protocolVersion=asked if asked in VERSIONS else VERSIONS[-1], capabilities=dict(tools={}),
-                        serverInfo=dict(name="xpilot360-mcp", version="4.4.0"), instructions=INSTRUCTIONS)
+                        serverInfo=dict(name="xpilot360-mcp", version="4.5.0"), instructions=INSTRUCTIONS)
         if method == "ping":
             return {}
         if method == "tools/list":

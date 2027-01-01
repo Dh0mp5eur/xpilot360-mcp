@@ -3,7 +3,7 @@
 Everything is kept in results/<date>/ next to the game's .toml. The same code serves the scenarios and the MCP server.
 """
 import hashlib, json, os, re, time, tomllib
-import upload, image
+import frames, image, upload
 from console import DASHBOARDS, Game, base
 from pad import parse, which
 from xbdm import Refused, symbol
@@ -259,10 +259,14 @@ class Session:
         self.c.say("screen", screen, "recognised")
 
     def measure(self, seconds):
-        r = round(self.game_on().rate(seconds), 2)
+        r, each = self.game_on().rate(seconds)
+        r = round(r, 2)
         self.report.setdefault("measures", []).append(r)
         self.report.setdefault("measure_seconds", []).append(seconds)       # one for each of the measures
+        self.report.setdefault("measure_frames", []).append(each)          # None: a test build from before 4.5.0
         self.c.say(f"measure: {r} frames per second over {seconds:g} s" + (": game frozen, or loading" if not r else ""))
+        for l in frames.lines(each) if each else ():
+            self.c.say(l)
         return r
 
     def close(self):

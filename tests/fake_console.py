@@ -1,5 +1,5 @@
 """A fake console over XBDM, whose game is the real PowerPC code (guest, in the folder given as first argument)."""
-import os, re, socket, struct, subprocess, sys, threading, time
+import atexit, os, re, socket, struct, subprocess, sys, threading, time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../pc"))
 import console
 GUEST = os.path.join(sys.argv[1], "guest"); D = r"\Device\Harddisk0\Partition1\Games\Game"; OMNI = r"\Device\Harddisk0\Partition1\Apps\Omni360\Omni360.xex"; AURORA = r"\Device\Harddisk0\Partition1\Apps\Aurora\Aurora.xex"
@@ -7,17 +7,19 @@ XEX = b"XEX2" + bytes(range(256)) * 40
 
 
 class Fake:
-    def __init__(self, port, title=AURORA, crash_after=None, mute=False, two=True):
+    def __init__(self, port, title=AURORA, crash_after=None, mute=False, two=True, rate=60, letters="", first=0):
         self.port, self.title, self.crash_after, self.mute, self.game, self.boots, self.sent, self.dirs, self.cut = port, title, crash_after, mute, None, [], [], [], None
-        self.two, self.printed = two, ""        # the game reads controller 2; what the ended games printed
+        self.guest = [str(rate), "1", str(int(two)), letters, str(first)]
+        self.ended, self.printed = None, ""        # the last exit code; what the ended games printed
         self.files = {console.LAUNCH_INI: b"[Paths]\r\nBUT_A = \r\nDefault = Hdd:\\Apps\\Omni360\\Omni360.xex\r\n", D + "\\default.xex": b"original", D + "\\config.dat": b"cfg", D + "\\saves\\1.sav": b"one"}
+        atexit.register(self.end)       # a test that fails leaves no game behind, on a port the next run needs
         self.l = socket.create_server(("127.0.0.1", port)); threading.Thread(target=self.serve, daemon=True).start()
 
     def boot(self, path):
         self.boots.append(path); self.end(); self.title = path
         if path.endswith("test.xex"):
             self.files[D + "\\test.log"] = b"started\n"
-            self.game = subprocess.Popen(["qemu-ppc", GUEST, str(self.port + 50), "60", "1", str(int(self.two))], stdout=subprocess.PIPE, text=True)
+            self.game = subprocess.Popen(["qemu-ppc", GUEST, str(self.port + 50), *self.guest], stdout=subprocess.PIPE, text=True)
             threading.Thread(target=self.watch, args=(self.game,), daemon=True).start()
             if self.crash_after: threading.Timer(self.crash_after, self.crash).start()
 
@@ -27,7 +29,8 @@ class Fake:
     def watch(self, g):
         to = OMNI
         self.printed += g.stdout.read()
-        if g.wait() == 0: self.files[D + "\\test.log"] += b"exit: status 0\n"
+        self.ended = g.wait()                   # negative: the signal that ended it
+        if self.ended == 0: self.files[D + "\\test.log"] += b"exit: status 0\n"
         if self.game is g: self.title = to; self.game = None
 
     def end(self):

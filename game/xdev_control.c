@@ -3,6 +3,7 @@
  * So the game copies the finished frame itself, from the uncached view, into ordinary memory. */
 #include <errno.h>
 #include <stdlib.h>
+#include <time.h>
 #include "xdev_control.h"
 #ifdef XDEV_PAD_HOST_TEST
 #include "../tests/kernel_stub.h"
@@ -13,10 +14,13 @@
 #include <xsdk/xam.h>
 #endif
 
-enum { WIDTH = 1280, HEIGHT = 720, GPU_TIMEOUT_MS = 1000 };
+enum { WIDTH = 1280, HEIGHT = 720, GPU_TIMEOUT_MS = 1000, TIMES = 65536 };		/* TIMES: a power of two, as `frames` wraps; 18 minutes at 60 a second */
 
-volatile XdevControl xdev_control __attribute__((aligned(64), used)) = { .signature = "KYCTL01" };
-static uint32_t s_address, s_exit_seen;
+static volatile uint32_t s_times[TIMES];
+volatile XdevControl xdev_control __attribute__((aligned(64), used)) = {
+	.signature = "KYCTL01", .times_address = (uint32_t)s_times, .times_count = TIMES
+};
+static uint32_t s_address, s_exit_seen, s_last_us, s_paused = 1;
 static uint32_t *s_copy;
 
 NTSTATUS __real_xsdk_present_begin(uint32_t *address, uint32_t timeout_ms);
@@ -54,18 +58,37 @@ static uint32_t copy_frame(void)
 	return 0;
 }
 
+/* At every frame: one reading of the processor's time base, one word written. No log, no allocation, no wait. */
+static void count_frame(void)
+{
+	struct timespec t;
+	uint32_t now, us;
+
+	(void)clock_gettime(CLOCK_MONOTONIC, &t);
+	now = (uint32_t)t.tv_sec * 1000000u + (uint32_t)t.tv_nsec / 1000u;		/* wraps: only differences are used */
+	us = s_last_us ? now - s_last_us : 0;
+	if (us >= XDEV_TIME_PAUSED)
+		us = XDEV_TIME_PAUSED - 1;
+	s_times[xdev_control.frames % TIMES] = s_paused ? us | XDEV_TIME_PAUSED : us;
+	s_last_us = now;
+	s_paused = 0;
+	__sync_synchronize();
+	xdev_control.frames++;
+}
+
 void __wrap_xsdk_present_end(void)
 {
 	const uint32_t shot = xdev_control.shot_want, leave = xdev_control.exit_want;
 
 	/* The next frame can't take this buffer: xsdk_present_begin, on this same thread, hands it out. */
 	__real_xsdk_present_end();
-	xdev_control.frames++;
+	count_frame();
 	if (shot != xdev_control.shot_done)
 	{
 		xdev_control.shot_error = copy_frame();
 		__sync_synchronize();
 		xdev_control.shot_done = shot;
+		s_paused = 1;
 	}
 	if (leave != s_exit_seen)
 	{

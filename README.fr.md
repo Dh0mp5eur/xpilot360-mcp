@@ -22,7 +22,7 @@ Une fois le jeu préparé (partie suivante), copier `examples/mcp.json` en `.mcp
 | `xbox_screenshot` | rend l'image |
 | `xbox_until` | appuie jusqu'à voir un écran connu, rend l'image |
 | `xbox_verify` | dit si c'est bien un écran connu, rend l'image |
-| `xbox_measure` | images par seconde |
+| `xbox_measure` | images par seconde, et les saccades : l'image la plus longue, les images trop longues, et à quel moment |
 | `xbox_close` | ferme le jeu, rend le journal, les plantages et le chemin du scénario enregistré |
 | `xbox_log` | copie le journal sur le PC à tout moment, même sans séance ; rend la fin, ou les lignes qui contiennent un texte |
 | `xbox_run_scenario` | un essai entier, répétable |
@@ -65,6 +65,27 @@ réussi, pas de fichier.
   jeu fermé à la main juste après un appui est considéré comme fermé par cet appui.
 - Une séance reprise sur un jeu déjà lancé le dit en tête : son scénario ne part pas du début.
 
+## Temps de chaque image
+
+`xbox_measure` et l'ordre `measure` donnent la moyenne, puis ce qu'une moyenne cache :
+
+```
+measure: 29.4 frames per second over 10 s
+frames: usually 33.3 ms, longest 183.4 ms at 6.2 s
+too long (over 41.7 ms): 3 of 294: 66.7 ms at 2.1 s, 183.4 ms at 6.2 s, 50.0 ms at 8.0 s
+```
+
+- **Ce qui est mesuré** : le temps entre deux fins d'image côté jeu (`xsdk_present_end`), **pas l'affichage sur la télé**. Une image
+  finie attend le rafraîchissement de l'écran : une petite irrégularité peut donc ne pas se voir.
+- **Trop long** (`too long`) : un demi-rafraîchissement d'un écran 60 Hz (8,3 ms) de plus que la durée habituelle, qui est la médiane
+  de la mesure. Soit environ 25 ms à 60 images par seconde et 41,7 ms à 30. Un jeu lent tout le temps n'a pas de saccade : voir la moyenne.
+- **Le moment** : en secondes depuis le début de la mesure, à une image près environ.
+- **Une capture** arrête le jeu : l'image qui la suit est comptée à part, jamais comme saccade.
+- **Jeu figé ou en chargement à la fin** : la dernière image n'est pas finie, l'outil estime depuis combien de temps elle dure.
+- **Dans le jeu** : 256 Ko de mémoire, pour les 65536 dernières images (18 minutes à 60 par seconde). Rien n'est lu pendant la
+  mesure ; à chaque image, ni journal, ni allocation, ni attente.
+- **Un jeu d'essai d'avant la 4.5.0** marche encore, avec la moyenne seule et un message : le reconstruire pour avoir ces temps.
+
 ## Le rapport
 
 `results/<date>/report.json` dit ce qui s'est passé. Pour pouvoir comparer deux essais plus tard, il garde aussi :
@@ -73,6 +94,9 @@ réussi, pas de fichier.
   lancé : rien ne dit quelle version tourne.
 - `scenario` : le chemin de `scenario.txt`, le scénario joué, ou celui enregistré pendant la séance.
 - `measure_seconds` : la durée demandée pour chacune des mesures (`measures`), dans le même ordre.
+- `measure_frames` (depuis la 4.5.0) : le temps des images pour chacune des mesures (`measures`), dans le même ordre, ou `null` si le
+  jeu d'essai ne le donne pas. `worst` liste les 10 plus longues des images trop longues (`too_long`), dans l'ordre du temps.
+  `longest_ms` et `too_long` ne comptent ni les images de `after_capture`, ni celle qui n'était pas finie (`frozen_at_end_s`).
 
 Les rapports d'avant la 4.3.0 n'ont pas tout cela. Rien ne compare encore deux essais.
 
@@ -118,7 +142,7 @@ Ordres d'un scénario, un par ligne (`#` commence une remarque), comme dans `exa
 | `press right:120 none:300 a:120` | appuie |
 | `press pad2 start:120` | pareil sur la manette 2 ; `pad2` se met aussi avant les appuis de `until` et `press_last` |
 | `capture menu` | prend une image nommée `menu` |
-| `measure 10` | mesure les images par seconde pendant 10 secondes |
+| `measure 10` | mesure les images par seconde et le temps de chaque image pendant 10 secondes |
 | `until menu 6 a:120` | appuie jusqu'à l'écran `[landmark.menu]` du `.toml`, 6 fois au plus |
 | `verify menu` | échec si ce n'est pas cet écran |
 | `press_last a:120` | cet appui doit fermer le jeu |
@@ -168,6 +192,9 @@ la vraie console**.
 La version 4.4.0 ajoute la manette 2. Essayée le 01/01/2027 sur une vraie console avec Driver et deux vraies manettes allumées : les
 manettes 2, 1 et 2, tour à tour, ont déplacé le menu, aucune n'a été vue débranchée, et la séance enregistrée a été rejouée avec les mêmes images.
 **Pas encore essayé sur console** : sans vraie manette, un jeu qui ne lit pas la manette 2, `press_last pad2`, une partie à deux.
+
+La version 4.5.0 ajoute le temps de chaque image : essayée seulement avec la fausse console, **pas sur la vraie console** ; une mesure
+longue n'a été essayée qu'en accéléré. `game/` a changé : **reconstruire le jeu d'essai** pour avoir ces temps.
 
 ## Venir de la version 3
 

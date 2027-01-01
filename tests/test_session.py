@@ -2,7 +2,7 @@
 import hashlib, json, os, sys, tempfile, time
 from concurrent.futures import ThreadPoolExecutor
 from fake_console import AURORA, D, Fake, GUEST, OMNI, XEX
-import console, image, session, xbdm
+import console, frames, image, session, xbdm
 
 
 def go(i, steps, known=True, old=None, **kw):
@@ -22,7 +22,7 @@ def t_whole(i):
     from PIL import Image
     one = [Image.open(p).getcolors(99) for p in r["captures"]]
     assert all(o and len(o) == 1 for o in one) and one[0] != one[1], one       # a single frame's number everywhere
-    assert r["program"] == hashlib.sha256(XEX).hexdigest()[:16] and "measures" not in r and "measure_seconds" not in r, r
+    assert r["program"] == hashlib.sha256(XEX).hexdigest()[:16] and "measures" not in r and "measure_seconds" not in r and "measure_frames" not in r, r
     o = os.path.join(tmp, "out"); assert open(o + "/backup/saves/1.sav").read() == "one" and "exit: status 0" in open(o + "/test.log").read()
 
 def t_quits(i):
@@ -98,6 +98,69 @@ def t_measure(i):
     assert r["measure_seconds"] == [3, 1.5] and len(r["measures"]) == 2, r
     assert r["scenario"] == tmp + "/out/scenario.txt" and open(r["scenario"]).read() == "measure 3\nmeasure 1.5   # shorter", r
     assert json.load(open(tmp + "/out/report.json")) == r
+    f = r["measure_frames"]; assert len(f) == 2 and 14 < f[0]["usual_ms"] < 30 and f[0]["frames"] > 90 and not f[0]["frozen_at_end_s"], f
+    assert f[0]["too_long"] < 15 and f[0]["after_capture"] == 0, f                      # a busy PC is late now and then
+
+def t_study(i):                  # exact times, without a console
+    a, b = 16667, 33333
+    r = frames.study([a] * 600, 10); assert (r["usual_ms"], r["limit_ms"], r["too_long"], r["worst"], r["frozen_at_end_s"]) == (16.7, 25.0, 0, [], 0), r
+    r = frames.study([a] * 300 + [b] + [a] * 298, 10); assert r["too_long"] == 1 and r["worst"] == [dict(at=5.0, ms=33.3)] and r["longest_at"] == 5.0, r
+    r = frames.study([b] * 300, 10); assert (r["usual_ms"], r["limit_ms"], r["too_long"]) == (33.3, 41.7, 0), r
+    r = frames.study([b] * 150 + [50000] + [b] * 148, 10); assert r["worst"] == [dict(at=5.0, ms=50.0)], r   # at 30, a single refresh missed
+    r = frames.study([a] * 60 + [200000 | frames.PAUSED] + [a] * 60 + [b] + [a] * 60, 3.2)
+    assert r["after_capture"] == 1 and r["longest_ms"] == 33.3 and r["worst"] == [dict(at=2.2, ms=33.3)], r     # the pause still takes its time
+    r = frames.study([a] * 120, 5); assert r["frozen_at_end_s"] == 3.0 and "last 3.0 s" in frames.lines(r)[-1], r
+    r = frames.study([], 3); assert r["frames"] == 0 and r["usual_ms"] is None and r["frozen_at_end_s"] == 3 and len(frames.lines(r)) == 1, r
+    r = frames.study(([a] * 59 + [50000]) * 600, 620); assert r["frames"] == 36000 and r["too_long"] == 600 and len(r["worst"]) == 10, r
+    assert "600 of 36000, the 10 longest" in frames.lines(r)[1], frames.lines(r)
+
+def t_stutter(i):
+    k, r, _, says = go(i, "press l3:100\nmeasure 4"); f = r["measure_frames"][0]; assert r["ok"] and f["too_long"] >= 2, r
+    (x, y) = sorted(sorted(f["worst"], key=lambda w: -w["ms"])[:2], key=lambda w: w["at"])
+    assert 200 <= x["ms"] < 320 and 400 <= y["ms"] < 560 and y["ms"] == f["longest_ms"] and y["at"] == f["longest_at"], f
+    assert .2 < x["at"] < 1.2 and .85 < y["at"] - x["at"] < 1.25, f
+    assert any(f"{y['ms']} ms at {y['at']} s" in s for s in says), says
+
+def t_freezes(i):
+    k, r, _, says = go(i, "press r3:100\nmeasure 4\nmeasure 1"); f, g = r["measure_frames"]
+    assert f["frames"] > 5 and 2.5 < f["frozen_at_end_s"] < 4 and g["frames"] == 0 and 1 <= g["frozen_at_end_s"] < 1.5 and r["measures"][1] == 0, r
+
+def t_old_build(i):
+    k, r, _, says = go(i, "capture a\nmeasure 2", letters="o"); assert r["ok"] and 30 < r["measures"][0] < 70 and r["measure_frames"] == [None], r
+    assert any("not in this test build, rebuild it" in s for s in says), says
+
+def game(i, **kw):
+    k, says = Fake(27600 + i, **kw), []; k.boot(D + "\\test.xex"); time.sleep(.5)
+    c = console.Console("127.0.0.1", 27600 + i, pause=.1, say=lambda *a: says.append(" ".join(map(str, a))))
+    return k, console.Game(c, D + "\\test.xex", GUEST), says
+
+def t_capture_while_measuring(i):
+    k, g, _ = game(i, letters="s")
+    def capture():
+        time.sleep(1); c = console.Console("127.0.0.1", 27600 + i, pause=.1); console.Game(c, D + "\\test.xex", GUEST).capture(); c.drop()
+    with ThreadPoolExecutor(1) as ex: t = ex.submit(capture); _, f = g.rate(4); t.result()
+    k.end(); assert f["after_capture"] == 1 and f["longest_ms"] < 300 and not f["frozen_at_end_s"], f
+
+def t_long(i):                   # 600 s at 60 a second, sped up: the list, then the count itself, go round
+    k, g, says = game(i, rate=2000, first=(1 << 32) - 2000)
+    try: r, f = g.rate(12)
+    except xbdm.Lost: raise AssertionError(f"the fake game ended: {k.ended}, {k.printed[-200:]!r}")
+    assert f and abs(f["frames"] / 12 - r) < r / 10 and f["frames"] > 6000 and f["usual_ms"] < 2 and not f["frozen_at_end_s"], (r, f, says); k.end()
+
+def t_too_long(i):               # more frames than the game keeps: said, never a mix
+    g = object.__new__(console.Game); says, now = [], [70000]
+    class C:
+        say = lambda s, t: says.append(t)
+        link = lambda s: s
+        def read(s, at, n): return (0x1000).to_bytes(4, "big") + (65536).to_bytes(4, "big") if at == 176 else bytes(n)
+    g.c, g.at, g.frames = C(), 0, lambda: (now[0], 0)
+    assert g.times(0, 65536) is None and len(says) == 1 and len(g.times(5000, 70000)) == 65000
+    now[0] = 5000 + 65536; assert g.times(5000, 70000) is None and len(says) == 2       # written over while being read
+
+def t_half_written_count(i):
+    g = object.__new__(console.Game)
+    for seen, good in (([0x1FF, 0x100, 0x101], 0x100), ([0, 0x100, 0x100], 0x100), ([0xFF, 0x1FF, 0x101, 0x102], 0x101), ([0xFFFFFFFF, 1], 0xFFFFFFFF)):
+        it = iter(seen); g.control = lambda: dict(frames=next(it)); assert g.frames()[0] == good, seen
 
 def t_marks(i):
     session.scenario("verify menu", {"menu": 1})

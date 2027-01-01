@@ -22,7 +22,7 @@ Git: it contains the console's address).
 | `xbox_screenshot` | returns the picture |
 | `xbox_until` | presses until a known screen appears, returns the picture |
 | `xbox_verify` | says whether this is a known screen, returns the picture |
-| `xbox_measure` | frames per second |
+| `xbox_measure` | frames per second, and the stutters: the longest frame, the frames that took too long, and when |
 | `xbox_close` | closes the game, returns the log, the crashes and the path of the recorded scenario |
 | `xbox_log` | copies the log to the PC at any time, even without a session; returns the end of it, or the lines that contain a given text |
 | `xbox_run_scenario` | a whole test run, repeatable |
@@ -79,6 +79,27 @@ every order, so it is there even if the console goes silent or the server stops;
   closed by hand just after a press is taken to have been closed by that press.
 - A session picked up on a running game says so at the top: its scenario does not start from the beginning.
 
+## Frame times
+
+`xbox_measure` and the `measure` order give the average, then what an average hides:
+
+```
+measure: 29.4 frames per second over 10 s
+frames: usually 33.3 ms, longest 183.4 ms at 6.2 s
+too long (over 41.7 ms): 3 of 294: 66.7 ms at 2.1 s, 183.4 ms at 6.2 s, 50.0 ms at 8.0 s
+```
+
+- **What is measured**: the time between the ends of two frames on the game's side (`xsdk_present_end`), **not what the TV shows**.
+  A finished frame waits for the screen's refresh, so a small irregularity may not be visible.
+- **Too long**: half a refresh of a 60 Hz screen (8.3 ms) more than the usual time, which is the median of the measure. That is
+  about 25 ms at 60 frames per second and 41.7 ms at 30. A game that is slow all the time has no stutter: look at the average.
+- **When**: seconds from the start of the measure, to within about a frame.
+- **Captures** stop the game: the frame after one is counted apart, never as a stutter.
+- **Game frozen or loading at the end**: the last frame is not over, so the tool estimates how long it has lasted.
+- **In the game**: 256 KB of memory, for the last 65536 frames (18 minutes at 60 per second). Nothing is read during the
+  measure, and nothing is logged, allocated or waited for at each frame.
+- **A test build from before 4.5.0** still works, with the average alone and a message: rebuild it to get the frame times.
+
 ## The report
 
 `results/<date>/report.json` says what happened. So that two runs can be compared later, it also keeps:
@@ -87,6 +108,9 @@ every order, so it is there even if the console goes silent or the server stops;
   already running: nothing tells which build it is.
 - `scenario`: the path of `scenario.txt`, the scenario that was run, or the one recorded from the session.
 - `measure_seconds`: the duration asked for each of the `measures`, in the same order.
+- `measure_frames` (since 4.5.0): the frame times of each of the `measures`, in the same order, or `null` when the test build does not
+  give them. `worst` lists the 10 longest of the frames that took `too_long`, in order of time. `longest_ms` and `too_long` leave
+  out the frames in `after_capture`, and the one that was not over (`frozen_at_end_s`).
 
 Reports from before 4.3.0 do not have all of these. Nothing compares two runs yet.
 
@@ -134,7 +158,7 @@ Scenario orders, one per line (`#` starts a comment), as in `examples/menu.txt`:
 | `press right:120 none:300 a:120` | press these buttons |
 | `press pad2 start:120` | the same on controller 2; `pad2` also goes before the presses of `until` and `press_last` |
 | `capture menu` | take a picture named `menu` |
-| `measure 10` | measure the frame rate for 10 seconds |
+| `measure 10` | measure the frame rate and the frame times for 10 seconds |
 | `until menu 6 a:120` | press until the screen `[landmark.menu]` of the `.toml` appears, 6 times at most |
 | `verify menu` | fail if this is not that screen |
 | `press_last a:120` | this press must close the game |
@@ -185,6 +209,9 @@ on a real console**.
 Version 4.4.0 adds controller 2. Tried on 1 January 2027 on a real console with Driver and two real controllers on: controllers 2, 1
 and 2 in turn moved through the menu, neither was seen unplugged, and the recorded session replayed with the same pictures.
 **Not yet tried on a console**: without a real controller, a game that does not read controller 2, `press_last pad2`, a two-player game.
+
+Version 4.5.0 adds the frame times: tested only against the fake console, **not tried on a real console**; a long measure was only
+tested sped up. `game/` has changed: **rebuild the test build** to get them.
 
 ## Coming from version 3
 
