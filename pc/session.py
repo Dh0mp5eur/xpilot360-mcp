@@ -5,7 +5,7 @@ Everything is kept in results/<date>/ next to the game's .toml. The same code se
 import hashlib, json, os, re, time, tomllib
 import frames, image, upload
 from console import DASHBOARDS, Game, base
-from pad import parse, which
+from pad import length, parse, which
 from xbdm import Refused, symbol
 
 NAME = re.compile(r"[\w-]{1,40}")
@@ -258,8 +258,10 @@ class Session:
             raise Refused(why)
         self.c.say("screen", screen, "recognised")
 
-    def measure(self, seconds):
-        r, each = self.game_on().rate(seconds)
+    def measure(self, seconds, steps=(), pad=1):
+        """the presses, if any, are played during the measure, from its start"""
+        fits(steps, seconds)
+        r, each = self.game_on().rate(seconds, steps, pad)
         r = round(r, 2)
         self.report.setdefault("measures", []).append(r)
         self.report.setdefault("measure_seconds", []).append(seconds)       # one for each of the measures
@@ -267,6 +269,9 @@ class Session:
         self.c.say(f"measure: {r} frames per second over {seconds:g} s" + (": game frozen, or loading" if not r else ""))
         for l in frames.lines(each) if each else ():
             self.c.say(l)
+        if steps:                           # last: what was measured is kept even if the game read nothing
+            n, over = self.g.pressed(pad)
+            self.c.say("press, during the measure: controller reads:", n, *[] if over else ["- not over at the end: game frozen, or loading"])
         return r
 
     def close(self):
@@ -311,16 +316,22 @@ class Session:
 
 # --- scenarios: one order per line, # for comments
 ORDERS = """wait 20 | press right:120 none:300 a:120 | capture menu | measure 10
+measure 20 a:120      press once the measure has begun, for example to measure a loading
 until menu 6 a:120    press until the screen [landmark.menu] of the .toml, 6 times at most
 verify menu           fail if this is not that screen
 press_last a:120      this press must close the game
-press pad2 start:120  pad2 before the presses: controller 2, for press, until and press_last"""
+press pad2 start:120  pad2 before the presses: controller 2, for press, until, measure and press_last"""
 
 
 def presses(text):
     """the presses of an order -> (steps, controller)"""
     buttons, pad = which(text)
     return parse(buttons), pad
+
+
+def fits(steps, seconds):
+    if length(steps) > round(seconds, 1):           # rounded as in a recorded scenario
+        raise Refused(f"the presses last {length(steps):g} s, longer than the measure")
 
 
 def scenario(text, marks=None):
@@ -333,8 +344,10 @@ def scenario(text, marks=None):
         number = float(rest) if re.fullmatch(r"\d+(\.\d+)?", rest, re.A) else None
         if order == "wait" and number is not None and number <= 600:
             out.append((order, number))
-        elif order == "measure" and number is not None and 1 <= number <= 600:
-            out.append((order, number))
+        elif order == "measure" and (m := re.fullmatch(r"(\d+(?:\.\d+)?)(?: +(.+))?", rest, re.A)) and 1 <= float(m[1]) <= 600:
+            steps, pad = presses(m[2]) if m[2] else ((), 1)
+            fits(steps, float(m[1]))
+            out.append((order, (float(m[1]), steps, pad)))
         elif order in ("press", "press_last"):
             out.append((order, presses(rest)))
         elif order == "until" and (m := re.fullmatch(r"([\w-]{1,40}) (\d{1,2}) (.+)", rest)):
@@ -365,10 +378,10 @@ def run(console, game, text, out=None):
                     console.say("wait", value)
                     console.drop()
                     time.sleep(value)
-                elif order in ("press", "press_last", "until"):
+                elif order in ("press", "press_last", "until", "measure"):
                     getattr(s, order)(*value)
                 else:
-                    dict(capture=s.capture, verify=s.verify, measure=s.measure)[order](value)
+                    dict(capture=s.capture, verify=s.verify)[order](value)
             r["ok"] = True
         except Refused as e:
             r["error"] = str(e)

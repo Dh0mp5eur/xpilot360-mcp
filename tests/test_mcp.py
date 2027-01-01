@@ -37,10 +37,13 @@ def t_protocol(port):
     assert c.ask("ping")["result"] == {} and c.ask("nope")["error"]["code"] == -32601 and c.raw("not json")["error"]["code"] == -32700
     names = {t["name"]: t for t in c.ask("tools/list")["result"]["tools"]}
     assert len(names) == 11 and names["xbox_launch"]["inputSchema"]["properties"]["game"]["enum"] == ["game", "other"], names
+    assert "annotations" not in names["xbox_measure"] and names["xbox_verify"]["annotations"]["readOnlyHint"]            # it may press
     for name, a, why in (("xbox_launch", {}, "say which game"), ("xbox_launch", dict(game="/etc"), "say which game"), ("xbox_press", {}, "missing"),
                          ("xbox_press", dict(buttons="dance:5"), "unknown button"), ("xbox_press", dict(buttons="a:5"), "no session"),
                          *(("xbox_press", dict(buttons="a:5", pad=n), why) for n, why in ((0, "from 1 to 2"), (3, "from 1 to 2"), (True, "integer"), ("2", "integer"), (2, "no session"))),
-                         ("xbox_screenshot", dict(name=5), "expected"), ("xbox_measure", dict(seconds=9999), "from 1 to"), ("xbox_status", dict(x=1), "unknown argument"), ("rm", {}, "unknown tool")):
+                         ("xbox_screenshot", dict(name=5), "expected"), ("xbox_measure", dict(seconds=9999), "from 1 to"),
+                         ("xbox_measure", dict(buttons="dance:5"), "unknown button"), ("xbox_measure", dict(buttons=""), "steps"), ("xbox_measure", dict(pad=2), "only with buttons"),
+                         ("xbox_measure", dict(buttons="a:5"), "no session"), ("xbox_status", dict(x=1), "unknown argument"), ("rm", {}, "unknown tool")):
         ok, text, _ = c.tool(name, **a); assert not ok and why in text, (name, text)
     c.end()
 
@@ -203,9 +206,9 @@ def noted(text):
     body = open(path, encoding="utf-8").read()
     return path, body, session.scenario(body, dict(black=1, white=1))
 
-def marked(port):
+def marked(port, **kw):
     """a session on a game with two landmarks"""
-    k, c = Fake(port), Client(port); c.end(); tmp = c.tmp
+    k, c = Fake(port, **kw), Client(port); c.end(); tmp = c.tmp
     for name in ("black", "white"): Image.new("RGB", (1280, 720), name).save(f"{tmp}/{name}.png")
     with open(tmp + "/game.toml", "a") as f:
         for name in ("black", "white"): f.write(f'[landmark.{name}]\nimage = "{name}.png"\nzone = [0, 0, 1280, 720]\n')
@@ -233,6 +236,18 @@ def t_record(port):
     env = dict(os.environ, XBOX_HOST="127.0.0.1", XBOX_PORT=str(port), XPILOT_PAUSE=".1", TMPDIR=tmp)
     r = subprocess.run([sys.executable, XPILOT, "run", tmp + "/game.toml", path], env=env, capture_output=True, text=True)
     assert r.returncode == 0 and "PASSED" in r.stdout, r
+    c.end(); k.end()
+
+def t_measure_press(port):       # pressed during the measure, noted, and replayed as it is
+    k, c, tmp = marked(port, two=False)
+    ok, text, _ = c.tool("xbox_measure", seconds=1, buttons="a:1200"); assert not ok and "longer than the measure" in text and "pad 1000" not in k.printed, text
+    ok, text, _ = c.tool("xbox_measure", seconds=4, buttons="none:200   l3:100")
+    assert ok and text.startswith("measure: ") and "during the measure: controller reads:" in text and "too long (over" in text and " 0 of" not in text, text
+    ok, text, _ = c.tool("xbox_measure", seconds=2, buttons="b:60", pad=2); assert not ok and "did not read controller 2" in text and "measure: " in text, text
+    assert c.tool("xbox_press", buttons="x:60", image=False)[0]                             # controller 1 works again
+    ok, text, _ = c.tool("xbox_close"); assert ok, text
+    path, body, steps = noted(text); assert "\nmeasure 4 none:200 l3:100\n" in body and "b:60" not in body, body
+    k.printed = ""; ok, text, _ = c.tool("xbox_run_scenario", scenario=body); assert ok and "PASSED" in text and "pad 0040" in k.printed, text
     c.end(); k.end()
 
 def t_record_second(port):       # the controller's number is kept, and the file replays as it is

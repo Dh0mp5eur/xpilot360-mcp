@@ -22,7 +22,7 @@ Git: it contains the console's address).
 | `xbox_screenshot` | returns the picture |
 | `xbox_until` | presses until a known screen appears, returns the picture |
 | `xbox_verify` | says whether this is a known screen, returns the picture |
-| `xbox_measure` | frames per second, and the stutters: the longest frame, the frames that took too long, and when |
+| `xbox_measure` | frames per second, and the stutters: the longest frame, the frames that took too long, and when; can press buttons meanwhile |
 | `xbox_close` | closes the game, returns the log, the crashes and the path of the recorded scenario |
 | `xbox_log` | copies the log to the PC at any time, even without a session; returns the end of it, or the lines that contain a given text |
 | `xbox_run_scenario` | a whole test run, repeatable |
@@ -38,8 +38,8 @@ Tool arguments:
 | Argument | Tools | Meaning |
 |---|---|---|
 | `game` | `xbox_launch`, `xbox_upload`, `xbox_log`, `xbox_run_scenario` | the game; not needed if there is only one |
-| `buttons` | `xbox_press`, `xbox_until` | the presses to play (for `xbox_until`, one round of them) |
-| `pad` | `xbox_press`, `xbox_until` | the controller that presses, 1 or 2; 1 by default (see "Controller 2") |
+| `buttons` | `xbox_press`, `xbox_until`, `xbox_measure` | the presses to play (for `xbox_until`, one round of them; for `xbox_measure`, none by default) |
+| `pad` | `xbox_press`, `xbox_until`, `xbox_measure` | the controller that presses, 1 or 2; 1 by default (see "Controller 2") |
 | `screen` | `xbox_until`, `xbox_verify` | the name of a landmark |
 | `most` | `xbox_until` | rounds of presses at most, 0 to 99 |
 | `wait` | `xbox_press`, `xbox_screenshot` | seconds to wait before the picture |
@@ -53,7 +53,7 @@ Tool arguments:
 
 ## Controller 2
 
-`pad=2` in `xbox_press` and `xbox_until`, or `pad2` before the presses in a scenario (`press pad2 start:120`), presses on
+`pad=2` in `xbox_press`, `xbox_until` and `xbox_measure`, or `pad2` before the presses in a scenario (`press pad2 start:120`), presses on
 controller 2, for example to join a two-player game. Without it, controller 1 presses.
 
 - **Only one controller is simulated at a time.** Pressing on one unplugs the other, unless a real one is switched on: the game may
@@ -94,6 +94,10 @@ too long (over 41.7 ms): 3 of 294: 66.7 ms at 2.1 s, 183.4 ms at 6.2 s, 50.0 ms 
 - **Too long**: half a refresh of a 60 Hz screen (8.3 ms) more than the usual time, which is the median of the measure. That is
   about 25 ms at 60 frames per second and 41.7 ms at 30. A game that is slow all the time has no stutter: look at the average.
 - **When**: seconds from the start of the measure, to within about a frame.
+- **Measuring a loading**: `xbox_measure` with `buttons` (`measure 20 a:120` in a scenario) presses once the measure has begun.
+  `xbox_press` followed by a measure misses the loading: it only returns when the game has read the whole press, and a game that is
+  loading does not read the controller. The presses must not last longer than the measure. If the game has not read all of them at
+  the end, the tool says so; if it has read nothing, the order fails, but what was measured is kept.
 - **Captures** stop the game: the frame after one is counted apart, never as a stutter.
 - **Game frozen or loading at the end**: the last frame is not over, so the tool estimates how long it has lasted.
 - **In the game**: 256 KB of memory, for the last 65536 frames (18 minutes at 60 per second). Nothing is read during the
@@ -156,9 +160,10 @@ Scenario orders, one per line (`#` starts a comment), as in `examples/menu.txt`:
 |---|---|
 | `wait 20` | wait 20 seconds |
 | `press right:120 none:300 a:120` | press these buttons |
-| `press pad2 start:120` | the same on controller 2; `pad2` also goes before the presses of `until` and `press_last` |
+| `press pad2 start:120` | the same on controller 2; `pad2` also goes before the presses of `until`, `measure` and `press_last` |
 | `capture menu` | take a picture named `menu` |
 | `measure 10` | measure the frame rate and the frame times for 10 seconds |
+| `measure 20 a:120` | the same for 20 seconds, pressing once the measure has begun |
 | `until menu 6 a:120` | press until the screen `[landmark.menu]` of the `.toml` appears, 6 times at most |
 | `verify menu` | fail if this is not that screen |
 | `press_last a:120` | this press must close the game |
@@ -171,7 +176,7 @@ A landmark is a screen to recognise, by an area of it that never changes.
 |---|---|
 | `game/` | two C files added to the test build (`--wrap`): not a line of the game to change |
 | `pc/` | the MCP server and the command line, connected to the console through XBDM (port 730) |
-| `tests/run.sh` | everything on the PC: the game-side code in PowerPC under `qemu`, against a fake console (about 75 s; run it on its own, it depends on timing) |
+| `tests/run.sh` | everything on the PC: the game-side code in PowerPC under `qemu`, against a fake console (about 90 s; run it on its own, it depends on timing) |
 | `examples/` | a game's description file, a scenario, the MCP server configuration |
 
 You need: a console that runs unsigned code, with the Xbdm plugin and Aurora or Omni360; a game made with xSDK that reads the
@@ -210,8 +215,12 @@ Version 4.4.0 adds controller 2. Tried on 1 January 2027 on a real console with 
 and 2 in turn moved through the menu, neither was seen unplugged, and the recorded session replayed with the same pictures.
 **Not yet tried on a console**: without a real controller, a game that does not read controller 2, `press_last pad2`, a two-player game.
 
-Version 4.5.0 adds the frame times: tested only against the fake console, **not tried on a real console**; a long measure was only
+Version 4.5.0 adds the frame times. Tried on 1 and 2 January 2027 on a real console with Driver: in the menu, while driving (60 s) and
+across a loading (75 s). **Not yet tried on a console**: a game frozen at the end of the measure; a measure of several minutes was only
 tested sped up. `game/` has changed: **rebuild the test build** to get them.
+
+Version 4.6.0 adds presses during a measure: tested only against the fake console, **not tried on a real console**. `game/` has not
+changed: no need to rebuild. `xbox_measure` is no longer declared read-only: an assistant may ask before using it.
 
 ## Coming from version 3
 

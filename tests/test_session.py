@@ -125,6 +125,19 @@ def t_freezes(i):
     k, r, _, says = go(i, "press r3:100\nmeasure 4\nmeasure 1"); f, g = r["measure_frames"]
     assert f["frames"] > 5 and 2.5 < f["frozen_at_end_s"] < 4 and g["frames"] == 0 and 1 <= g["frozen_at_end_s"] < 1.5 and r["measures"][1] == 0, r
 
+def t_measure_press(i):          # pressed from the start of the measure, without waiting for the game to have read it
+    k, r, _, says = go(i, "measure 4 r3:100\n"); f = r["measure_frames"][0]; assert r["ok"] and r["measure_seconds"] == [4], r
+    assert f["frames"] > 20 and 2 < f["frozen_at_end_s"] < 3.2 and "pad 0080" in k.printed, (f, k.printed)
+    assert any("during the measure: controller reads:" in s and "not over" not in s for s in says), says
+
+def t_measure_press_frozen(i):
+    k, r, _, says = go(i, "measure 3 none:200 r3:2000"); f = r["measure_frames"][0]          # frozen while it is pressed
+    assert r["ok"] and f["frames"] > 20 and f["frozen_at_end_s"] > 1 and any("- not over at the end" in s for s in says), (r, says)
+
+def t_measure_unread(i):         # controller 2 is not read: what was measured is kept, the press is refused and dropped
+    k, r, _, says = go(i, "press b:60\nmeasure 2 pad2 a:100", two=False); assert not r["ok"] and "did not read controller 2" in r["error"] and 30 < r["measures"][0] < 70, r
+    assert any("press dropped, controller 1 works again" in s for s in says) and "1000" not in k.printed, (says, k.printed)
+
 def t_old_build(i):
     k, r, _, says = go(i, "capture a\nmeasure 2", letters="o"); assert r["ok"] and 30 < r["measures"][0] < 70 and r["measure_frames"] == [None], r
     assert any("not in this test build, rebuild it" in s for s in says), says
@@ -215,13 +228,15 @@ def t_record(i):
     session.scenario("\n".join(got))
 
 def t_scenario(i):
-    for bad in ("", "dance", "wait x", "wait 601", "capture ../a", "press zz:5", "press pad3 a:5", "press pad2", "press_last pad0 a:5", "until menu 3 pad3 a:5", "press a:5 pad2 b:5", "until menu a:120", "until menu 3 zz:9", "verify", "measure 0"):
+    for bad in ("", "dance", "wait x", "wait 601", "capture ../a", "press zz:5", "press pad3 a:5", "press pad2", "press_last pad0 a:5", "until menu 3 pad3 a:5", "press a:5 pad2 b:5", "until menu a:120", "until menu 3 zz:9", "verify", "measure 0", "measure", "measure a:5", "measure 601 a:5", "measure 5 zz:5", "measure 5 pad3 a:5", "measure 5 pad2", "measure 2 a:1500 b:600"):
         try: session.scenario(bad)
         except xbdm.Refused: continue
         raise AssertionError(bad)
     a = session.parse("a:120")
     assert session.scenario("press a:120\npress pad2 a:120\nuntil menu 3 pad2 a:120\npress_last pad2 a:120") == [
         ("press", (a, 1)), ("press", (a, 2)), ("until", ("menu", 3, a, 2)), ("press_last", (a, 2))]
+    assert session.scenario("measure 20\nmeasure 1.5 a:120\nmeasure 2 pad2 a:120") == [
+        ("measure", (20, (), 1)), ("measure", (1.5, a, 1)), ("measure", (2, a, 2))]
 
 tests = [(k, v) for k, v in list(globals().items()) if k.startswith("t_") and k != "t_mute"]
 def run(i):

@@ -57,8 +57,10 @@ def tools(games):
              "Only the [landmark.…] screens of the game's .toml: " + marks,
              inputSchema=_obj(["screen"], screen=screen), annotations=dict(readOnlyHint=True)),
         dict(name="xbox_measure", description="Counts the game's frames per second, and finds the stutters: the longest frame, the frames "
-             "that took too long and when. It is the pace of the game, not what the TV shows.",
-             inputSchema=_obj(seconds=_num(1, 120, "duration, 10 by default")), annotations=dict(readOnlyHint=True)),
+             "that took too long and when. It is the pace of the game, not what the TV shows. With `buttons`, presses once the measure has begun: "
+             "the way to measure a loading, as xbox_press only returns when it is over.",
+             inputSchema=_obj(seconds=_num(1, 120, "duration, 10 by default"), pad=pad,
+                              buttons=text("presses to play from the start of the measure, for example a:120; none by default. They must not last longer than it"))),
         dict(name="xbox_close", description="Closes the game cleanly, waits for the dashboard, returns the end of the log and the crashes noted, "
              "and the path of the scenario written from the session.",
              inputSchema=_obj()),
@@ -194,10 +196,18 @@ class Server:
         self.c.say(why or f"screen {screen} recognised")
         return self.judged(s)
 
-    def xbox_measure(self, seconds=10):
-        s, start = self.live(), time.monotonic()
-        s.measure(seconds)
-        self.rec.order(f"measure {max(1, round(seconds, 1)):g}", start)
+    def xbox_measure(self, seconds=10, buttons=None, pad=None):
+        if buttons is None and pad is not None:
+            raise Refused("pad: only with buttons")
+        steps, pad = () if buttons is None else controller.parse(buttons), pad or 1
+        s, start, text = self.live(), time.monotonic(), controller.written(buttons, pad) if steps else ""
+        try:
+            s.measure(seconds, steps, pad)
+        except (OSError, Refused):
+            if steps and s.g and s.g.played:
+                self.rec.doubt(text, start)
+            raise
+        self.rec.order(f"measure {max(1, round(seconds, 1)):g} {text}".rstrip(), start)
         return []
 
     def xbox_close(self):
@@ -305,7 +315,7 @@ class Server:
         if method == "initialize":
             asked = p.get("protocolVersion")
             return dict(protocolVersion=asked if asked in VERSIONS else VERSIONS[-1], capabilities=dict(tools={}),
-                        serverInfo=dict(name="xpilot360-mcp", version="4.5.0"), instructions=INSTRUCTIONS)
+                        serverInfo=dict(name="xpilot360-mcp", version="4.6.0"), instructions=INSTRUCTIONS)
         if method == "ping":
             return {}
         if method == "tools/list":

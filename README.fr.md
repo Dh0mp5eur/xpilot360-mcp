@@ -22,7 +22,7 @@ Une fois le jeu préparé (partie suivante), copier `examples/mcp.json` en `.mcp
 | `xbox_screenshot` | rend l'image |
 | `xbox_until` | appuie jusqu'à voir un écran connu, rend l'image |
 | `xbox_verify` | dit si c'est bien un écran connu, rend l'image |
-| `xbox_measure` | images par seconde, et les saccades : l'image la plus longue, les images trop longues, et à quel moment |
+| `xbox_measure` | images par seconde, et les saccades : l'image la plus longue, les images trop longues, et à quel moment ; peut appuyer pendant ce temps |
 | `xbox_close` | ferme le jeu, rend le journal, les plantages et le chemin du scénario enregistré |
 | `xbox_log` | copie le journal sur le PC à tout moment, même sans séance ; rend la fin, ou les lignes qui contiennent un texte |
 | `xbox_run_scenario` | un essai entier, répétable |
@@ -34,11 +34,13 @@ du jeu (leur description les liste). Ils font comme les ordres `until` et `verif
 différent est une réponse et non une erreur, et `xbox_until` rend la dernière image quand il abandonne.
 
 Arguments : `screen` est le nom du repère ; `xbox_until` demande aussi `buttons` (une série d'appuis, par exemple `a:120`) et
-`most` (nombre maximal de séries, de 0 à 99). `xbox_press` et `xbox_until` acceptent `pad`, la manette qui appuie : 1 (par défaut) ou 2.
+`most` (nombre maximal de séries, de 0 à 99). `xbox_measure` accepte `buttons` : des
+appuis à jouer dès le début de la mesure. `xbox_press`, `xbox_until` et `xbox_measure` acceptent `pad`, la manette qui appuie :
+1 (par défaut) ou 2.
 
 ## Manette 2
 
-`pad=2` dans `xbox_press` et `xbox_until`, ou `pad2` avant les appuis dans un scénario (`press pad2 start:120`), appuie sur la
+`pad=2` dans `xbox_press`, `xbox_until` et `xbox_measure`, ou `pad2` avant les appuis dans un scénario (`press pad2 start:120`), appuie sur la
 manette 2, par exemple pour rejoindre une partie à deux. Sinon, c'est la manette 1.
 
 - **Une seule manette est simulée à la fois.** Appuyer sur l'une débranche l'autre, sauf si une vraie manette est allumée : le jeu
@@ -80,6 +82,10 @@ too long (over 41.7 ms): 3 of 294: 66.7 ms at 2.1 s, 183.4 ms at 6.2 s, 50.0 ms 
 - **Trop long** (`too long`) : un demi-rafraîchissement d'un écran 60 Hz (8,3 ms) de plus que la durée habituelle, qui est la médiane
   de la mesure. Soit environ 25 ms à 60 images par seconde et 41,7 ms à 30. Un jeu lent tout le temps n'a pas de saccade : voir la moyenne.
 - **Le moment** : en secondes depuis le début de la mesure, à une image près environ.
+- **Mesurer un chargement** : `xbox_measure` avec `buttons` (`measure 20 a:120` dans un scénario) appuie une fois la mesure commencée.
+  `xbox_press` suivi d'une mesure rate le chargement : il ne rend la main que quand le jeu a lu tout l'appui, et un jeu qui charge ne
+  lit pas la manette. Les appuis ne doivent pas durer plus que la mesure. Si le jeu ne les a pas tous lus à la fin, l'outil le
+  dit ; s'il n'a rien lu, l'ordre échoue, mais la mesure est gardée.
 - **Une capture** arrête le jeu : l'image qui la suit est comptée à part, jamais comme saccade.
 - **Jeu figé ou en chargement à la fin** : la dernière image n'est pas finie, l'outil estime depuis combien de temps elle dure.
 - **Dans le jeu** : 256 Ko de mémoire, pour les 65536 dernières images (18 minutes à 60 par seconde). Rien n'est lu pendant la
@@ -140,9 +146,10 @@ Ordres d'un scénario, un par ligne (`#` commence une remarque), comme dans `exa
 |---|---|
 | `wait 20` | attend 20 secondes |
 | `press right:120 none:300 a:120` | appuie |
-| `press pad2 start:120` | pareil sur la manette 2 ; `pad2` se met aussi avant les appuis de `until` et `press_last` |
+| `press pad2 start:120` | pareil sur la manette 2 ; `pad2` se met aussi avant les appuis de `until`, `measure` et `press_last` |
 | `capture menu` | prend une image nommée `menu` |
 | `measure 10` | mesure les images par seconde et le temps de chaque image pendant 10 secondes |
+| `measure 20 a:120` | pareil pendant 20 secondes, en appuyant une fois la mesure commencée |
 | `until menu 6 a:120` | appuie jusqu'à l'écran `[landmark.menu]` du `.toml`, 6 fois au plus |
 | `verify menu` | échec si ce n'est pas cet écran |
 | `press_last a:120` | cet appui doit fermer le jeu |
@@ -155,7 +162,7 @@ Un repère (`landmark`) est un écran à reconnaître, par une zone qui n'y chan
 |---|---|
 | `game/` | deux fichiers C ajoutés à la version d'essai (`--wrap`) : aucune ligne du jeu à changer |
 | `pc/` | le serveur MCP et la ligne de commande, reliés à la console par XBDM (port 730) |
-| `tests/run.sh` | tout sur le PC : le code du jeu en PowerPC sous `qemu`, devant une fausse console (environ 75 s ; à lancer seul, il dépend du temps) |
+| `tests/run.sh` | tout sur le PC : le code du jeu en PowerPC sous `qemu`, devant une fausse console (environ 90 s ; à lancer seul, il dépend du temps) |
 | `examples/` | fiche d'un jeu, scénario, réglage du serveur MCP |
 
 Il faut : une console qui exécute du code non signé, avec le greffon Xbdm et Aurora ou Omni360 ; un jeu fait avec xSDK, qui lit la
@@ -193,8 +200,12 @@ La version 4.4.0 ajoute la manette 2. Essayée le 01/01/2027 sur une vraie conso
 manettes 2, 1 et 2, tour à tour, ont déplacé le menu, aucune n'a été vue débranchée, et la séance enregistrée a été rejouée avec les mêmes images.
 **Pas encore essayé sur console** : sans vraie manette, un jeu qui ne lit pas la manette 2, `press_last pad2`, une partie à deux.
 
-La version 4.5.0 ajoute le temps de chaque image : essayée seulement avec la fausse console, **pas sur la vraie console** ; une mesure
-longue n'a été essayée qu'en accéléré. `game/` a changé : **reconstruire le jeu d'essai** pour avoir ces temps.
+La version 4.5.0 ajoute le temps de chaque image. Essayée les 01 et 02/01/2027 sur une vraie console avec Driver : au menu, en conduite
+(60 s) et pendant un chargement (75 s). **Pas encore essayé sur console** : un jeu figé à la fin de la mesure ; une mesure de plusieurs
+minutes n'a été essayée qu'en accéléré. `game/` a changé : **reconstruire le jeu d'essai** pour avoir ces temps.
+
+La version 4.6.0 ajoute les appuis pendant une mesure : essayée seulement avec la fausse console, **pas sur la vraie console**. `game/`
+n'a pas changé : rien à reconstruire. `xbox_measure` n'est plus déclaré en lecture seule : un assistant peut demander avant de l'utiliser.
 
 ## Venir de la version 3
 

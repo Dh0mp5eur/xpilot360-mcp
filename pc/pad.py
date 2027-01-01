@@ -40,6 +40,11 @@ def parse(text):
     return out
 
 
+def length(steps):
+    """the seconds that presses take, at least"""
+    return sum(struct.unpack(">I", s[:4])[0] for s in steps) / 1000
+
+
 def which(text):
     """the presses of a scenario -> (presses, controller): "pad2 a:120" is for controller 2, "a:120" for controller 1"""
     first, _, rest = text.strip().partition(" ")
@@ -86,15 +91,28 @@ class Pad:
             "controller 1 works again" if done else "but controller 1 is not read either"))
         return done
 
-    def send(self, steps, user=0, stay=True, wait=True):
+    def begin(self, steps, user=0, stay=True):
+        """gives the game a message, without waiting for it to be played -> (its number, the state before)"""
         if not self.settle():
             raise Refused("the previous message is not finished")
         st = self.state()
         number = self._post(steps, user, stay, st["send"])
         if st["send"] and st["user"] != user:
             self.say(f"controller {st['user'] + 1} is no longer simulated: unless a real one is on, the game sees it unplugged")
-        total = sum(struct.unpack(">I", s[:4])[0] for s in steps) / 1000
-        end = time.monotonic() + total + 5
+        return number, st
+
+    def outcome(self, begun, user=0):
+        """what became, some time later, of a message given by begin; `over` is false if the game has not finished it"""
+        (number, st), now = begun, self.state()
+        if now["polls"] == st["polls"]:
+            if user and now["taken"] == number:
+                self.free(now)
+            raise Refused(f"the game did not read controller {user + 1}: nothing pressed so far")
+        return dict(now, pressed=now["pressed"] - st["pressed"], over=now["finished"] == number)
+
+    def send(self, steps, user=0, stay=True, wait=True):
+        number, st = self.begin(steps, user, stay)
+        end = time.monotonic() + length(steps) + 5
         while wait:
             time.sleep(.25)
             now = self.state()

@@ -211,10 +211,18 @@ class Game:
             n, t = again, later
         raise Refused("the game's count of frames makes no sense")
 
-    def rate(self, seconds):
-        """(frames per second, frames.study or None), noted by the game; the connection is closed during the measurement"""
+    def rate(self, seconds, steps=(), pad=1):
+        """(frames per second, frames.study or None), noted by the game; the connection is closed during the measurement.
+        The presses, if any, are given to the game once the measurement has begun; self.pressed() says what became of them"""
+        self.played = False
         self.check()
         a, start = self.frames()
+        if steps:
+            box = Pad(self.c.link(), self.pad_at, self.c.say)
+            try:
+                self.begun = box.begin(steps, pad - 1)
+            finally:
+                self.played = box.triggered
         self.c.drop()
         time.sleep(max(0, start + seconds - time.monotonic()))
         self.c.link()
@@ -222,6 +230,11 @@ class Game:
         self.check()
         times = self.times(a, b)
         return ((b - a) % (1 << 32)) / (end - start), None if times is None else frames.study(times, end - start)
+
+    def pressed(self, pad=1):
+        """(reads of the controller while pressed, whether the presses are over), for those given during rate"""
+        r = Pad(self.c.link(), self.pad_at, self.c.say).outcome(self.begun, pad - 1)
+        return r["pressed"], r["over"]
 
     def times(self, a, b):
         """the time of each frame from a to b, b excluded; None, and says why, if the game does not have them"""
