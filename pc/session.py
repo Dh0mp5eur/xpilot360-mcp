@@ -5,7 +5,7 @@ Everything is kept in results/<date>/ next to the game's .toml. The same code se
 import hashlib, json, os, re, time, tomllib
 import upload, image
 from console import DASHBOARDS, Game, base
-from pad import parse
+from pad import parse, which
 from xbdm import Refused, symbol
 
 NAME = re.compile(r"[\w-]{1,40}")
@@ -194,12 +194,12 @@ class Session:
             raise Refused("no game launched")
         return self.g
 
-    def press(self, steps):
-        n = self.game_on().press(steps)["pressed"]
+    def press(self, steps, pad=1):
+        n = self.game_on().press(steps, pad)["pressed"]
         self.c.say("press: controller reads:", n)
 
-    def press_last(self, steps):
-        done = self.report["closed_by_scenario"] = self.game_on().press_last(steps)
+    def press_last(self, steps, pad=1):
+        done = self.report["closed_by_scenario"] = self.game_on().press_last(steps, pad)
         self.c.say("press:", "the game closed" if done else "the game is still running")
         if not done:
             raise Refused("the game should have closed, it is still running")
@@ -244,11 +244,11 @@ class Session:
         d = self.look(screen)[0]
         return f"this is not the screen {screen} (difference {d:.0f})" if d > NEAR else None
 
-    def until(self, screen, most, steps):
+    def until(self, screen, most, steps, pad=1):
         self.rounds = 0                     # presses made, known even if the screen never comes
 
         def press():
-            self.press(steps)
+            self.press(steps, pad)
             self.rounds += 1
         n = until(lambda: self.look(screen), press, most)
         self.c.say("screen", screen, "reached, presses made:", n)
@@ -309,7 +309,14 @@ class Session:
 ORDERS = """wait 20 | press right:120 none:300 a:120 | capture menu | measure 10
 until menu 6 a:120    press until the screen [landmark.menu] of the .toml, 6 times at most
 verify menu           fail if this is not that screen
-press_last a:120      this press must close the game"""
+press_last a:120      this press must close the game
+press pad2 start:120  pad2 before the presses: controller 2, for press, until and press_last"""
+
+
+def presses(text):
+    """the presses of an order -> (steps, controller)"""
+    buttons, pad = which(text)
+    return parse(buttons), pad
 
 
 def scenario(text, marks=None):
@@ -325,10 +332,10 @@ def scenario(text, marks=None):
         elif order == "measure" and number is not None and 1 <= number <= 600:
             out.append((order, number))
         elif order in ("press", "press_last"):
-            out.append((order, parse(rest)))
+            out.append((order, presses(rest)))
         elif order == "until" and (m := re.fullmatch(r"([\w-]{1,40}) (\d{1,2}) (.+)", rest)):
             screen = m[1]
-            out.append((order, (m[1], int(m[2]), parse(m[3]))))
+            out.append((order, (m[1], int(m[2]), *presses(m[3]))))
         elif order in ("capture", "verify") and NAME.fullmatch(rest):
             screen = rest if order == "verify" else None
             out.append((order, rest))
@@ -354,10 +361,10 @@ def run(console, game, text, out=None):
                     console.say("wait", value)
                     console.drop()
                     time.sleep(value)
-                elif order == "until":
-                    s.until(*value)
+                elif order in ("press", "press_last", "until"):
+                    getattr(s, order)(*value)
                 else:
-                    dict(press=s.press, press_last=s.press_last, capture=s.capture, verify=s.verify, measure=s.measure)[order](value)
+                    dict(capture=s.capture, verify=s.verify, measure=s.measure)[order](value)
             r["ok"] = True
         except Refused as e:
             r["error"] = str(e)

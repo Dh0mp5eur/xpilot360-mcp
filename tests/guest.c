@@ -1,4 +1,4 @@
-/* A fake game and a fake XBDM in one PowerPC program (qemu-ppc): guest <port> <polls a second, 0 flat out> <pad there>
+/* A fake game and a fake XBDM in one PowerPC program (qemu-ppc): guest <port> <polls a second, 0 flat out> <pad there> <reads player 2>
  * setmem writes byte by byte with a pause between bytes, as the console's does (worse, on purpose). */
 #include <arpa/inet.h>
 #include <errno.h>
@@ -9,7 +9,7 @@
 #include <unistd.h>
 #include "kernel_stub.h"
 uint32_t __wrap_XamInputGetState(uint32_t, uint32_t, INPUT_STATE *);
-static int s_rate, s_there;
+static int s_rate, s_there, s_two;
 uint32_t __real_XamInputGetState(uint32_t u, uint32_t f, INPUT_STATE *s)
 {
 	(void)f; memset(s, 0, sizeof(*s));
@@ -45,8 +45,16 @@ static void *game(void *p)
 				s.gamepad.thumb_lx, s.gamepad.thumb_ly, s.gamepad.thumb_rx, s.gamepad.thumb_ry), fflush(stdout);
 		if (!r && s.gamepad.buttons == 0x8020) _exit(0);	/* y + back quits this game */
 		was = r; last = s.gamepad;
-		o = __wrap_XamInputGetState(1, 0, &s);
-		if (o != 1167) printf("ERROR player 2\n"), fflush(stdout);
+		if (s_two)
+		{
+			static INPUT_GAMEPAD last2; static uint32_t was2 = 1167;	/* player 2 says nothing until it is there */
+
+			o = __wrap_XamInputGetState(1, 0, &s);
+			if (o != was2 || (!o && memcmp(&last2, &s.gamepad, 12)))
+				printf("2: %s %04x\n", o ? "absent" : "pad", s.gamepad.buttons), fflush(stdout);
+			if (!o && s.gamepad.buttons == 0x8020) _exit(0);
+			was2 = o; last2 = s.gamepad;
+		}
 		if (s_rate)
 		{
 			uint32_t at;
@@ -62,7 +70,7 @@ int main(int c, char **v)
 {
 	int l = socket(AF_INET, SOCK_STREAM, 0), one = 1; pthread_t t; char q[600];
 	struct sockaddr_in a = { .sin_family = AF_INET, .sin_port = htons(atoi(v[1])), .sin_addr.s_addr = htonl(INADDR_LOOPBACK) };
-	(void)c; s_rate = atoi(v[2]); s_there = atoi(v[3]);
+	(void)c; s_rate = atoi(v[2]); s_there = atoi(v[3]); s_two = atoi(v[4]);
 	setsockopt(l, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
 	if (bind(l, (void *)&a, sizeof(a)) || listen(l, 4)) return 1;
 	pthread_create(&t, 0, game, 0);

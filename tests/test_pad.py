@@ -6,9 +6,9 @@ import pad, xbdm
 G = os.path.join(sys.argv.pop(1), "guest"); PORT = 27400
 
 
-def game(port, rate, there, work):
+def game(port, rate, there, work, two=1):
     log = open(f"{G}.{port}.log", "w+")
-    p = subprocess.Popen(["qemu-ppc", G, str(port), str(rate), str(there)], stdout=log)
+    p = subprocess.Popen(["qemu-ppc", G, str(port), str(rate), str(there), str(two)], stdout=log)
     try:
         for _ in range(50):
             try:
@@ -66,6 +66,52 @@ def t_busy(port):
         try: p.send(pad.parse("b:10"))
         except pad.Refused: return True
     r, log = game(port, 60, 1, work); assert r and not any("2000" in l for l in log), log
+
+def presses(*order):
+    def work(p):
+        said = []; p.say = said.append
+        for user, text in order: assert p.send(pad.parse(text), user)["pressed"]
+        return said
+    return work
+
+def t_second(port):     # controller 2 presses, the real controller 1 sees nothing; then back to 1
+    said, log = game(port, 60, 1, presses((1, "b:100"), (1, "x:100"), (0, "a:100")))
+    assert log == [REST, "2: pad 2000", "2: pad 0000", "2: pad 4000", "2: pad 0000", *log[5:]], log
+    assert sorted(log[5:]) == sorted(["2: absent 0000", "pad 1000 0 0 0 0 0 0", REST]), log
+    assert len(said) == 1 and "controller 2 is no longer simulated" in said[0], said
+
+def t_second_unplugs(port):     # no real controller: the simulated 1 goes when 2 presses, and comes back
+    said, log = game(port, 60, 0, presses((0, "a:100"), (1, "b:100"), (0, "x:100")))
+    gone = "absent 0000 0 0 0 0 0 0"
+    assert [l for l in log if l[0] != "2"] == [gone, "pad 1000 0 0 0 0 0 0", REST, gone, "pad 4000 0 0 0 0 0 0", REST], log
+    assert [l for l in log if l[0] == "2"] == ["2: pad 2000", "2: pad 0000", "2: absent 0000"], log
+    assert [s[:12] for s in said] == ["controller 1", "controller 2"], said
+
+def t_second_unread(port):      # the press is dropped, controller 1 is not stuck
+    def work(p):
+        said = []; p.say = said.append
+        try: p.send(pad.parse("b:10"), 1); raise AssertionError("accepted")
+        except pad.Refused as e: assert "did not finish" in str(e), e
+        assert len(said) == 1 and "does not read controller 2" in said[0] and "works again" in said[0], said
+        p.send(pad.parse("a:50")); p.send(pad.parse("b:10"), 1, wait=False); time.sleep(.3)     # left behind: found by the next one
+        p.send(pad.parse("x:50")); return said
+    said, log = game(port, 60, 1, work, two=0)
+    assert log == [REST, "pad 1000 0 0 0 0 0 0", REST, "pad 4000 0 0 0 0 0 0", REST] and len(said) == 3, (log, said)
+
+def t_second_busy(port):        # being played, by a game that reads it: not dropped
+    def work(p):
+        p.send(pad.parse("b:3000"), 1, wait=False); time.sleep(.2)
+        try: p.send(pad.parse("a:10"))
+        except pad.Refused: return True
+    r, log = game(port, 60, 1, work); assert r and "2: pad 2000" in log and not any("1000" in l for l in log), log
+
+def t_which(port):
+    assert pad.which("pad2 a:5 b:5") == ("a:5 b:5", 2) and pad.which("pad1 a:5") == ("a:5", 1) and pad.which("a:5") == ("a:5", 1)
+    assert pad.written(" a:5  b:5", 2) == "pad2 a:5 b:5" and pad.written("a:5", 1) == "a:5"
+    for bad in ("pad0 a:5", "pad3 a:5", "pad a:5", "pad02 a:5", "pad² a:5"):
+        try: pad.which(bad)
+        except pad.Refused: continue
+        raise AssertionError("accepted: " + bad)
 
 def t_wrong_build(port):
     def work(p):

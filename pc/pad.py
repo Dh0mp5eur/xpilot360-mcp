@@ -10,6 +10,7 @@ BUTTONS = dict(up=1, down=2, left=4, right=8, start=0x10, back=0x20, l3=0x40, r3
                a=0x1000, b=0x2000, x=0x4000, y=0x8000, none=0)
 AXES = ("lt", "rt", "lx", "ly", "rx", "ry")
 STEPS, MOST, LONGEST = 64, 32, 10000
+PADS = 2                                # controllers, numbered from 1 here and from 0 in the game's mailbox
 
 
 def parse(text):
@@ -39,9 +40,25 @@ def parse(text):
     return out
 
 
+def which(text):
+    """the presses of a scenario -> (presses, controller): "pad2 a:120" is for controller 2, "a:120" for controller 1"""
+    first, _, rest = text.strip().partition(" ")
+    if not first.startswith("pad"):
+        return text, 1
+    if first[3:] not in map(str, range(1, PADS + 1)):
+        raise Refused(f"controller from pad1 to pad{PADS} expected: {first}")
+    return rest, int(first[3:])
+
+
+def written(buttons, pad):
+    """the reverse: presses as a scenario writes them"""
+    return " ".join([f"pad{pad}"] * (pad != 1) + buttons.split())
+
+
 class Pad:
-    def __init__(self, x, addr):
-        self.x, self.addr, self.triggered = x, addr, False
+    """The mailbox holds one message, for one controller: the other is then whatever is really plugged in."""
+    def __init__(self, x, addr, say=lambda *a: None):
+        self.x, self.addr, self.say, self.triggered = x, addr, say, False
         if self.state()["signature"] != b"KYPAD01\0":
             raise Refused("mailbox absent: another game, or another build than this ELF. Nothing was written")
 
@@ -49,19 +66,33 @@ class Pad:
         v = struct.unpack(">8s8I", self.x.read(self.addr, 40))
         return dict(zip(("signature", "send", "taken", "finished", "user", "count", "stay", "polls", "pressed"), v))
 
-    def send(self, steps, user=0, stay=True, wait=True):
+    def settle(self):
+        """true if the mailbox is free; a press that waits for controller 2 while the game does not read it is dropped"""
         st = self.state()
-        if not st["send"] == st["taken"] == st["finished"]:
+        if st["send"] == st["taken"] and st["finished"] != st["taken"] and st["user"]:
+            time.sleep(1)                   # a game that reads it, even slowly, moves `polls`
+            now = self.state()
+            if now["finished"] != now["taken"] and now["polls"] == st["polls"]:
+                self.free(now)
+            st = self.state()
+        return st["send"] == st["taken"] == st["finished"]
+
+    def free(self, st):
+        """an empty message for controller 1 takes the place of one the game never plays; true if the game played it"""
+        number, end = self._post([], 0, True, st["send"]), time.monotonic() + 2
+        while not (done := self.state()["finished"] == number) and time.monotonic() < end:
+            time.sleep(.1)
+        self.say(f"the game does not read controller {st['user'] + 1}: press dropped, " + (
+            "controller 1 works again" if done else "but controller 1 is not read either"))
+        return done
+
+    def send(self, steps, user=0, stay=True, wait=True):
+        if not self.settle():
             raise Refused("the previous message is not finished")
-        body = b"".join(steps)
-        head = struct.pack(">3I", user, len(steps), int(stay))
-        self.x.write(self.addr + STEPS, body)
-        self.x.write(self.addr + 20, head)
-        if self.x.read(self.addr + STEPS, len(body)) != body or self.x.read(self.addr + 20, 12) != head:
-            raise Refused("read-back differs: message not triggered")
-        number = st["send"] % 255 + 1
-        self.triggered = True
-        self.x.write(self.addr + 11, bytes([number]))          # a single byte: all or nothing
+        st = self.state()
+        number = self._post(steps, user, stay, st["send"])
+        if st["send"] and st["user"] != user:
+            self.say(f"controller {st['user'] + 1} is no longer simulated: unless a real one is on, the game sees it unplugged")
         total = sum(struct.unpack(">I", s[:4])[0] for s in steps) / 1000
         end = time.monotonic() + total + 5
         while wait:
@@ -70,4 +101,20 @@ class Pad:
             if now["finished"] == number:
                 return dict(now, polls=now["polls"] - st["polls"], pressed=now["pressed"] - st["pressed"])
             if time.monotonic() > end:
+                if user and now["taken"] == number:
+                    self.free(now)
                 raise Refused("the game did not " + ("finish" if now["taken"] == number else "take") + " the message")
+
+    def _post(self, steps, user, stay, last):
+        """writes a message after number `last`, then triggers it; returns its number"""
+        body = b"".join(steps)
+        head = struct.pack(">3I", user, len(steps), int(stay))
+        if body:
+            self.x.write(self.addr + STEPS, body)
+        self.x.write(self.addr + 20, head)
+        if body and self.x.read(self.addr + STEPS, len(body)) != body or self.x.read(self.addr + 20, 12) != head:
+            raise Refused("read-back differs: message not triggered")
+        number = last % 255 + 1
+        self.triggered = self.triggered or bool(steps)         # an empty message presses nothing
+        self.x.write(self.addr + 11, bytes([number]))          # a single byte: all or nothing
+        return number

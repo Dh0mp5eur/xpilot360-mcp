@@ -31,6 +31,18 @@ def t_quits(i):
 def t_does_not_quit(i):
     k, r, _, _ = go(i, "press_last a:120"); assert not r["ok"] and "should have closed" in r["error"] and r["closed_by_scenario"] is False and r["clean_exit"], r
 
+def t_second_quits(i):
+    k, r, _, _ = go(i, "press pad2 start:60\npress_last pad2 y+back:120"); assert r["ok"] and r["closed_by_scenario"] and "2: pad 0010" in k.printed, (r, k.printed)
+    assert "pad 0010 " not in k.printed and "pad 8020 " not in k.printed, k.printed         # controller 1 pressed nothing
+
+def t_second_unread(i):          # the whole run still closes cleanly
+    k, r, _, says = go(i, "press pad2 a:50", two=False); assert not r["ok"] and "did not finish" in r["error"] and r["clean_exit"] and k.title == OMNI, r
+    assert any("does not read controller 2" in s for s in says), says
+
+def t_second_unread_last(i):
+    k, r, _, says = go(i, "press_last pad2 a:50", two=False); assert "should have closed" in r["error"] and r["clean_exit"], r
+    assert any("does not read controller 2" in s for s in says), says
+
 def t_omni(i):
     k, r, _, _ = go(i, "capture a", title=OMNI); assert r["ok"] and k.boots == [D + "\\test.xex"] and k.sent and k.title == OMNI, (r, k.boots)
 
@@ -140,10 +152,13 @@ def t_record(i):
     session.scenario("\n".join(got))
 
 def t_scenario(i):
-    for bad in ("", "dance", "wait x", "wait 601", "capture ../a", "press zz:5", "until menu a:120", "until menu 3 zz:9", "verify", "measure 0"):
+    for bad in ("", "dance", "wait x", "wait 601", "capture ../a", "press zz:5", "press pad3 a:5", "press pad2", "press_last pad0 a:5", "until menu 3 pad3 a:5", "press a:5 pad2 b:5", "until menu a:120", "until menu 3 zz:9", "verify", "measure 0"):
         try: session.scenario(bad)
         except xbdm.Refused: continue
         raise AssertionError(bad)
+    a = session.parse("a:120")
+    assert session.scenario("press a:120\npress pad2 a:120\nuntil menu 3 pad2 a:120\npress_last pad2 a:120") == [
+        ("press", (a, 1)), ("press", (a, 2)), ("until", ("menu", 3, a, 2)), ("press_last", (a, 2))]
 
 tests = [(k, v) for k, v in list(globals().items()) if k.startswith("t_") and k != "t_mute"]
 def run(i):

@@ -39,6 +39,7 @@ Tool arguments:
 |---|---|---|
 | `game` | `xbox_launch`, `xbox_upload`, `xbox_log`, `xbox_run_scenario` | the game; not needed if there is only one |
 | `buttons` | `xbox_press`, `xbox_until` | the presses to play (for `xbox_until`, one round of them) |
+| `pad` | `xbox_press`, `xbox_until` | the controller that presses, 1 or 2; 1 by default (see "Controller 2") |
 | `screen` | `xbox_until`, `xbox_verify` | the name of a landmark |
 | `most` | `xbox_until` | rounds of presses at most, 0 to 99 |
 | `wait` | `xbox_press`, `xbox_screenshot` | seconds to wait before the picture |
@@ -49,6 +50,18 @@ Tool arguments:
 | `lines` | `xbox_log` | number of lines returned, 40 by default |
 | `scenario` | `xbox_run_scenario` | the orders of the scenario |
 | `resume` | `xbox_status` | resume after the console went silent, only once the user has looked at the screen |
+
+## Controller 2
+
+`pad=2` in `xbox_press` and `xbox_until`, or `pad2` before the presses in a scenario (`press pad2 start:120`), presses on
+controller 2, for example to join a two-player game. Without it, controller 1 presses.
+
+- **Only one controller is simulated at a time.** Pressing on one unplugs the other, unless a real one is switched on: the game may
+  pause. The tool says so at each change, but cannot tell whether a real controller is there. To switch freely between the two,
+  leave two real controllers on, without touching them.
+- **A game that does not read controller 2** never plays the press: the tool refuses it after about 5 s, drops it, and controller
+  1 works again. In a scenario, this is a failure.
+- **Pressing on both at the same time is not possible**, nor is keeping both simulated: `game/` would have to change.
 
 ## Recording a session
 
@@ -119,6 +132,7 @@ Scenario orders, one per line (`#` starts a comment), as in `examples/menu.txt`:
 |---|---|
 | `wait 20` | wait 20 seconds |
 | `press right:120 none:300 a:120` | press these buttons |
+| `press pad2 start:120` | the same on controller 2; `pad2` also goes before the presses of `until` and `press_last` |
 | `capture menu` | take a picture named `menu` |
 | `measure 10` | measure the frame rate for 10 seconds |
 | `until menu 6 a:120` | press until the screen `[landmark.menu]` of the `.toml` appears, 6 times at most |
@@ -133,7 +147,7 @@ A landmark is a screen to recognise, by an area of it that never changes.
 |---|---|
 | `game/` | two C files added to the test build (`--wrap`): not a line of the game to change |
 | `pc/` | the MCP server and the command line, connected to the console through XBDM (port 730) |
-| `tests/run.sh` | everything on the PC: the game-side code in PowerPC under `qemu`, against a fake console (45 s; run it on its own, it depends on timing) |
+| `tests/run.sh` | everything on the PC: the game-side code in PowerPC under `qemu`, against a fake console (about 75 s; run it on its own, it depends on timing) |
 | `examples/` | a game's description file, a scenario, the MCP server configuration |
 
 You need: a console that runs unsigned code, with the Xbdm plugin and Aurora or Omni360; a game made with xSDK that reads the
@@ -167,6 +181,8 @@ Version 4.2.0 records a session as a scenario. Tried on 1 January 2027 on a real
 
 Version 4.3.0 adds the program, the scenario and the durations to the report: tested only against the fake console, **not tried
 on a real console**.
+
+Version 4.4.0 adds controller 2: tested only against the fake console, **not tried on a real console**. `game/` has not changed.
 
 ## Coming from version 3
 

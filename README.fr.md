@@ -34,7 +34,19 @@ du jeu (leur description les liste). Ils font comme les ordres `until` et `verif
 différent est une réponse et non une erreur, et `xbox_until` rend la dernière image quand il abandonne.
 
 Arguments : `screen` est le nom du repère ; `xbox_until` demande aussi `buttons` (une série d'appuis, par exemple `a:120`) et
-`most` (nombre maximal de séries, de 0 à 99).
+`most` (nombre maximal de séries, de 0 à 99). `xbox_press` et `xbox_until` acceptent `pad`, la manette qui appuie : 1 (par défaut) ou 2.
+
+## Manette 2
+
+`pad=2` dans `xbox_press` et `xbox_until`, ou `pad2` avant les appuis dans un scénario (`press pad2 start:120`), appuie sur la
+manette 2, par exemple pour rejoindre une partie à deux. Sinon, c'est la manette 1.
+
+- **Une seule manette est simulée à la fois.** Appuyer sur l'une débranche l'autre, sauf si une vraie manette est allumée : le jeu
+  peut se mettre en pause. L'outil le dit à chaque changement, mais ne peut pas savoir si une vraie manette est là. Pour passer
+  librement de l'une à l'autre, laisser deux vraies manettes allumées, sans y toucher.
+- **Un jeu qui ne lit pas la manette 2** ne joue jamais l'appui : l'outil le refuse après environ 5 s, l'abandonne, et la manette 1
+  remarche. Dans un scénario, c'est un échec.
+- **Appuyer sur les deux en même temps n'est pas possible**, ni garder les deux simulées : il faudrait changer `game/`.
 
 ## Enregistrer une séance
 
@@ -104,6 +116,7 @@ Ordres d'un scénario, un par ligne (`#` commence une remarque), comme dans `exa
 |---|---|
 | `wait 20` | attend 20 secondes |
 | `press right:120 none:300 a:120` | appuie |
+| `press pad2 start:120` | pareil sur la manette 2 ; `pad2` se met aussi avant les appuis de `until` et `press_last` |
 | `capture menu` | prend une image nommée `menu` |
 | `measure 10` | mesure les images par seconde pendant 10 secondes |
 | `until menu 6 a:120` | appuie jusqu'à l'écran `[landmark.menu]` du `.toml`, 6 fois au plus |
@@ -118,7 +131,7 @@ Un repère (`landmark`) est un écran à reconnaître, par une zone qui n'y chan
 |---|---|
 | `game/` | deux fichiers C ajoutés à la version d'essai (`--wrap`) : aucune ligne du jeu à changer |
 | `pc/` | le serveur MCP et la ligne de commande, reliés à la console par XBDM (port 730) |
-| `tests/run.sh` | tout sur le PC : le code du jeu en PowerPC sous `qemu`, devant une fausse console (45 s ; à lancer seul, il dépend du temps) |
+| `tests/run.sh` | tout sur le PC : le code du jeu en PowerPC sous `qemu`, devant une fausse console (environ 75 s ; à lancer seul, il dépend du temps) |
 | `examples/` | fiche d'un jeu, scénario, réglage du serveur MCP |
 
 Il faut : une console qui exécute du code non signé, avec le greffon Xbdm et Aurora ou Omni360 ; un jeu fait avec xSDK, qui lit la
@@ -151,6 +164,8 @@ le jeu (`press_last`) ; les autres cas (ordre refusé, séance reprise, silence,
 
 La version 4.3.0 ajoute au rapport le programme, le scénario et les durées : essayée seulement avec la fausse console, **pas sur
 la vraie console**.
+
+La version 4.4.0 ajoute la manette 2 : essayée seulement avec la fausse console, **pas sur la vraie console**. `game/` n'a pas changé.
 
 ## Venir de la version 3
 

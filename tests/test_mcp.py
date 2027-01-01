@@ -39,6 +39,7 @@ def t_protocol(port):
     assert len(names) == 11 and names["xbox_launch"]["inputSchema"]["properties"]["game"]["enum"] == ["game", "other"], names
     for name, a, why in (("xbox_launch", {}, "say which game"), ("xbox_launch", dict(game="/etc"), "say which game"), ("xbox_press", {}, "missing"),
                          ("xbox_press", dict(buttons="dance:5"), "unknown button"), ("xbox_press", dict(buttons="a:5"), "no session"),
+                         *(("xbox_press", dict(buttons="a:5", pad=n), why) for n, why in ((0, "from 1 to 2"), (3, "from 1 to 2"), (True, "integer"), ("2", "integer"), (2, "no session"))),
                          ("xbox_screenshot", dict(name=5), "expected"), ("xbox_measure", dict(seconds=9999), "from 1 to"), ("xbox_status", dict(x=1), "unknown argument"), ("rm", {}, "unknown tool")):
         ok, text, _ = c.tool(name, **a); assert not ok and why in text, (name, text)
     c.end()
@@ -232,6 +233,28 @@ def t_record(port):
     env = dict(os.environ, XBOX_HOST="127.0.0.1", XBOX_PORT=str(port), XPILOT_PAUSE=".1", TMPDIR=tmp)
     r = subprocess.run([sys.executable, XPILOT, "run", tmp + "/game.toml", path], env=env, capture_output=True, text=True)
     assert r.returncode == 0 and "PASSED" in r.stdout, r
+    c.end(); k.end()
+
+def t_record_second(port):       # the controller's number is kept, and the file replays as it is
+    k, c, tmp = marked(port)
+    assert c.tool("xbox_press", buttons="a:60", image=False)[0]
+    ok, text, _ = c.tool("xbox_press", buttons="start:60", pad=2); assert ok and "controller 1 is no longer simulated" in text, text
+    assert not c.tool("xbox_until", screen="white", buttons="b:60", most=1, pad=2)[0]
+    assert c.tool("xbox_until", screen="black", buttons="b:60", most=2, pad=2)[0]
+    ok, text, _ = c.tool("xbox_close"); assert ok, text
+    path, body, steps = noted(text); seen = k.printed; k.printed = ""
+    assert "\npress a:60\n" in body and "\npress pad2 start:60\n" in body and "\nuntil black 2 pad2 b:60\n" in body, body
+    assert "2: pad 0010" in seen and "2: pad 2000" in seen and "pad 0010 " not in seen and "pad 2000 " not in seen, seen
+    ok, text, _ = c.tool("xbox_run_scenario", scenario=body); assert ok and "PASSED" in text, text
+    assert "pad 1000 " in k.printed and "2: pad 0010" in k.printed and "2: pad 1000" not in k.printed, k.printed
+    c.end(); k.end()
+
+def t_second_unread(port):       # refused and not noted; controller 1 and xbox_close still work
+    k, c = Fake(port, two=False), Client(port); assert c.tool("xbox_launch")[0]
+    ok, text, _ = c.tool("xbox_press", buttons="start:60", pad=2); assert not ok and "does not read controller 2" in text and "works again" in text, text
+    ok, text, _ = c.tool("xbox_press", buttons="a:60", image=False); assert ok, text
+    ok, text, _ = c.tool("xbox_close"); body = noted(text)[1]; assert ok and "exit: status 0" in text and k.title == OMNI, text
+    assert "press a:60" in body and "pad2" not in body and "pad 1000 " in k.printed, body
     c.end(); k.end()
 
 def t_record_refused(port):      # an until that gives up: its presses are only mentioned

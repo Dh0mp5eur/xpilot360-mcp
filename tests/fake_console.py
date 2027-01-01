@@ -7,8 +7,9 @@ XEX = b"XEX2" + bytes(range(256)) * 40
 
 
 class Fake:
-    def __init__(self, port, title=AURORA, crash_after=None, mute=False):
+    def __init__(self, port, title=AURORA, crash_after=None, mute=False, two=True):
         self.port, self.title, self.crash_after, self.mute, self.game, self.boots, self.sent, self.dirs, self.cut = port, title, crash_after, mute, None, [], [], [], None
+        self.two, self.printed = two, ""        # the game reads controller 2; what the ended games printed
         self.files = {console.LAUNCH_INI: b"[Paths]\r\nBUT_A = \r\nDefault = Hdd:\\Apps\\Omni360\\Omni360.xex\r\n", D + "\\default.xex": b"original", D + "\\config.dat": b"cfg", D + "\\saves\\1.sav": b"one"}
         self.l = socket.create_server(("127.0.0.1", port)); threading.Thread(target=self.serve, daemon=True).start()
 
@@ -16,7 +17,7 @@ class Fake:
         self.boots.append(path); self.end(); self.title = path
         if path.endswith("test.xex"):
             self.files[D + "\\test.log"] = b"started\n"
-            self.game = subprocess.Popen(["qemu-ppc", GUEST, str(self.port + 50), "60", "1"], stdout=subprocess.PIPE, text=True)
+            self.game = subprocess.Popen(["qemu-ppc", GUEST, str(self.port + 50), "60", "1", str(int(self.two))], stdout=subprocess.PIPE, text=True)
             threading.Thread(target=self.watch, args=(self.game,), daemon=True).start()
             if self.crash_after: threading.Timer(self.crash_after, self.crash).start()
 
@@ -25,7 +26,7 @@ class Fake:
 
     def watch(self, g):
         to = OMNI
-        g.stdout.read()
+        self.printed += g.stdout.read()
         if g.wait() == 0: self.files[D + "\\test.log"] += b"exit: status 0\n"
         if self.game is g: self.title = to; self.game = None
 

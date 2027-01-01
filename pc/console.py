@@ -160,19 +160,19 @@ class Game:
     def control(self):
         return dict(zip(self.KEYS, struct.unpack(">8s10I", self.c.link().read(self.at, 48))))
 
-    def press(self, steps):
+    def press(self, steps, pad=1):
         self.played = False         # true once the game was told to play: even a refused press may have acted
         self.check()
-        pad = Pad(self.c.link(), self.pad_at)
+        box = Pad(self.c.link(), self.pad_at, self.c.say)
         try:
-            return pad.send(steps)
+            return box.send(steps, pad - 1)
         finally:
-            self.played = pad.triggered
+            self.played = box.triggered
 
-    def press_last(self, steps, wait=15):
+    def press_last(self, steps, pad=1, wait=15):
         """a press that must close the game: true as soon as something else is running"""
         self.check()
-        Pad(self.c.link(), self.pad_at).send(steps, wait=False)
+        Pad(self.c.link(), self.pad_at, self.c.say).send(steps, pad - 1, wait=False)
         self.c.drop()
         end = time.monotonic() + wait
         while time.monotonic() < end:
@@ -182,6 +182,8 @@ class Game:
                     return True
             except OSError:
                 self.c.cut()                # unreachable while the program changes
+        if pad != 1:                        # says so if the game never read it
+            Pad(self.c.link(), self.pad_at, self.c.say).settle()
         return False
 
     def capture(self, wait=8):

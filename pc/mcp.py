@@ -3,12 +3,13 @@
 Only the games given at startup exist for it. A silent console blocks everything until xbox_status(resume).
 """
 import base64, json, os, sys, time
-import image, pad, session
+import image, session
+import pad as controller
 from record import Record
 from xbdm import Lost, Refused
 
 VERSIONS = ("2024-11-05", "2025-03-26", "2025-06-18")
-KEYS = pad.__doc__.split("\n\n")[1].replace("\n", " ")
+KEYS = controller.__doc__.split("\n\n")[1].replace("\n", " ")
 INSTRUCTIONS = """Drives a test build of a game on the user's real Xbox 360.
 Usual order: xbox_status, xbox_launch, then xbox_press and xbox_screenshot, and finally xbox_close (always).
 To reach or check a screen named in the game's .toml, use xbox_until and xbox_verify.
@@ -32,6 +33,8 @@ def tools(games):
     screen = dict(type="string", description="a landmark of the session's game. " + marks)
     game = dict(type="string", enum=sorted(games), description="the game (not needed if there is only one)")
     wait = _num(0, 60, "seconds to wait before the picture")
+    pad = dict(type="integer", minimum=1, maximum=controller.PADS, description="the controller that presses, 1 by default. Only one is simulated at a time: "
+               "pressing on one unplugs the other for the game, unless a real one is on")
     text = lambda d: dict(type="string", description=d)
     return [
         dict(name="xbox_status", description="Says which program is running on the console, and where the session stands.",
@@ -42,13 +45,13 @@ def tools(games):
         dict(name="xbox_upload", description="Sends the test build and the game's data (the `data` folder of its .toml), without launching. Sends only what has changed; "
              "creates the game's folder if it is missing; keeps on the PC any replaced file that did not come from this tool. May take long. Refuses if a game is running. A cut upload resumes by calling the tool again.", inputSchema=_obj(game=game)),
         dict(name="xbox_press", description="Plays controller presses, then returns the game's picture. " + KEYS,
-             inputSchema=_obj(["buttons"], buttons=text("for example right:120 none:300 a:120"), wait=wait,
+             inputSchema=_obj(["buttons"], buttons=text("for example right:120 none:300 a:120"), pad=pad, wait=wait,
                               image=dict(type="boolean", description="return the picture afterwards (yes by default)"))),
         dict(name="xbox_screenshot", description="Returns the game's current picture; the exact PNG is kept on the PC.",
              inputSchema=_obj(name=text("file name: letters, digits, - and _"), wait=wait), annotations=dict(readOnlyHint=True)),
         dict(name="xbox_until", description="Presses until the game shows a known screen, then returns the picture. Looks before the first press; "
              "a black screen is given a few seconds before pressing again. Only the [landmark.…] screens of the game's .toml: " + marks,
-             inputSchema=_obj(["screen", "buttons", "most"], screen=screen, buttons=text("one round of presses, for example a:120"),
+             inputSchema=_obj(["screen", "buttons", "most"], screen=screen, buttons=text("one round of presses, for example a:120"), pad=pad,
                               most=dict(type="integer", minimum=0, maximum=99, description="rounds of presses at most"))),
         dict(name="xbox_verify", description="Says whether the game is showing a known screen, then returns the picture. "
              "Only the [landmark.…] screens of the game's .toml: " + marks,
@@ -147,11 +150,11 @@ class Server:
             s.save()
         return []
 
-    def xbox_press(self, buttons, wait=0.5, image=True):
-        steps = pad.parse(buttons)
-        s, start, text = self.live(), time.monotonic(), " ".join(buttons.split())
+    def xbox_press(self, buttons, pad=1, wait=0.5, image=True):
+        steps = controller.parse(buttons)
+        s, start, text = self.live(), time.monotonic(), controller.written(buttons, pad)
         try:
-            s.press(steps)
+            s.press(steps, pad)
         except (OSError, Refused):
             if s.g and s.g.played:
                 self.rec.doubt(text, start)
@@ -162,14 +165,14 @@ class Server:
     def xbox_screenshot(self, name="view", wait=0):
         return self.shown(name, wait)
 
-    def xbox_until(self, screen, buttons, most):
-        steps, s = pad.parse(buttons), self.live()
+    def xbox_until(self, screen, buttons, most, pad=1):
+        steps, s = controller.parse(buttons), self.live()
         s.mark(screen)
         s.seen, s.rounds = None, 0
         start = time.monotonic()
         try:
-            s.until(screen, most, steps)
-            self.rec.order(f"until {screen} {most} {' '.join(buttons.split())}", start)
+            s.until(screen, most, steps, pad)
+            self.rec.order(f"until {screen} {most} {controller.written(buttons, pad)}", start)
         except (OSError, Refused) as e:
             if s.rounds:
                 self.rec.comment(f"refused, not replayed: until {screen} (rounds of presses made in the session: {s.rounds})")
@@ -301,7 +304,7 @@ class Server:
         if method == "initialize":
             asked = p.get("protocolVersion")
             return dict(protocolVersion=asked if asked in VERSIONS else VERSIONS[-1], capabilities=dict(tools={}),
-                        serverInfo=dict(name="xpilot360-mcp", version="4.3.0"), instructions=INSTRUCTIONS)
+                        serverInfo=dict(name="xpilot360-mcp", version="4.4.0"), instructions=INSTRUCTIONS)
         if method == "ping":
             return {}
         if method == "tools/list":
