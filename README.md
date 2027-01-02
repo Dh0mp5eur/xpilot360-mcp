@@ -24,7 +24,7 @@ Git: it contains the console's address).
 | `xbox_verify` | says whether this is a known screen, returns the picture |
 | `xbox_measure` | frames per second, and the stutters: the longest frame, the frames that took too long, and when; the memory, and whether it rises steadily; can press buttons meanwhile |
 | `xbox_close` | closes the game, returns the log, the crashes and the path of the recorded scenario |
-| `xbox_log` | copies the log to the PC at any time, even without a session; returns the end of it, or the lines that contain a given text |
+| `xbox_log` | copies the log to the PC even without a session, once the game is closed (the console may refuse it before); returns the end of it, or the lines that contain a given text |
 | `xbox_run_scenario` | a whole test run, repeatable |
 
 The assistant can only launch the games named in the configuration: it chooses no path, no file and no memory address.
@@ -229,16 +229,16 @@ Version 4.0.0 tried on 31 December 2026 on one console (Jasper, kernel 17559) wi
 `xbox_status`, `xbox_upload` (the program only), a whole scenario, a session (launch, presses, capture, measurement, closing)
 and `xbox_log` with a search, after closing. Back to the Omni360 dashboard, no crash.
 
-Not yet tried on a console: sending a game's data (`data` in the `.toml`), `xbox_log` while the game is running, Aurora as
-the starting point, and the stop on silence during a test (only seen with a console that was unreachable before the launch). Tried on
+Not yet tried on a console: sending a game's data (`data` in the `.toml`), Aurora as the starting point, and the stop on silence during a test (only seen with a console that was unreachable before the launch). Tried on
 2 January 2027 with Driver: the PC program run by hand (`run`), and the triggers in game (the car speeds up, then brakes).
+`xbox_log` while Driver is running: the console refuses it (`414- access denied`), the session goes on; the log can be read after closing.
 
-Version 4.1.0 adds `xbox_until` and `xbox_verify`. `xbox_until` tried on 1 and 2 January 2027 on a real console with Driver.
-**Not yet tried on a console**: `xbox_verify` (the `verify` order of a scenario was).
+Version 4.1.0 adds `xbox_until` and `xbox_verify`. `xbox_until` tried on 1 and 2 January 2027 on a real console with Driver,
+`xbox_verify` on 2 January: a yes and a no, both right.
 
 Version 4.2.0 records a session as a scenario. Tried on 1 January 2027 on a real console with Driver: a session was recorded
-(`xbox_close` gave the file) and that file was replayed. **Not yet tried on a console**: a press that closes the game
-during a session (`press_last` in a scenario was); the other cases (refused order, resumed session, silence, crash) were only tested against the fake console.
+(`xbox_close` gave the file) and that file was replayed. On 2 January, a press that closed the game was noted as
+`press_last`: the tool first says that the game no longer answers, then `xbox_status` or `xbox_close` sees it closed. That file was not replayed. The other cases (refused order, resumed session, silence, crash) were only tested against the fake console.
 
 Version 4.3.0 adds the program, the scenario and the durations to the report. Tried on 1 and 2 January 2027 on a
 real console with Driver, sessions and scenarios.

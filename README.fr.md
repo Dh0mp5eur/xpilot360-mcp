@@ -24,7 +24,7 @@ Une fois le jeu préparé (partie suivante), copier `examples/mcp.json` en `.mcp
 | `xbox_verify` | dit si c'est bien un écran connu, rend l'image |
 | `xbox_measure` | images par seconde, et les saccades : l'image la plus longue, les images trop longues, et à quel moment ; la mémoire, et si elle monte régulièrement ; peut appuyer pendant ce temps |
 | `xbox_close` | ferme le jeu, rend le journal, les plantages et le chemin du scénario enregistré |
-| `xbox_log` | copie le journal sur le PC à tout moment, même sans séance ; rend la fin, ou les lignes qui contiennent un texte |
+| `xbox_log` | copie le journal sur le PC même sans séance, une fois le jeu fermé (avant, la console peut le refuser) ; rend la fin, ou les lignes qui contiennent un texte |
 | `xbox_run_scenario` | un essai entier, répétable |
 
 L'assistant ne peut lancer que les jeux nommés dans le réglage : il ne choisit ni chemin, ni fichier, ni adresse mémoire.
@@ -214,16 +214,16 @@ Version 4.0.0 essayée le 31/12/2026 sur une console (Jasper, noyau 17559) avec 
 `xbox_status`, `xbox_upload` (le programme seul), un scénario entier, une séance (lancement, appuis, capture, mesure, fermeture)
 et `xbox_log` avec une recherche, après la fermeture. Retour au tableau de bord Omni360, aucun plantage.
 
-Pas encore essayé sur console : l'envoi des données d'un jeu (`data` dans le `.toml`), `xbox_log` pendant que le jeu tourne,
-Aurora comme point de départ, et l'arrêt sur silence pendant un essai (vu seulement avec une console injoignable avant le lancement).
+Pas encore essayé sur console : l'envoi des données d'un jeu (`data` dans le `.toml`), Aurora comme point de départ, et l'arrêt sur silence pendant un essai (vu seulement avec une console injoignable avant le lancement).
 Essayés le 02/01/2027 avec Driver : le programme PC lancé à la main (`run`), et les gâchettes en jeu (la voiture accélère, puis freine).
+`xbox_log` pendant que Driver tourne : la console le refuse (`414- access denied`), la séance continue ; le journal se lit après la fermeture.
 
-La version 4.1.0 ajoute `xbox_until` et `xbox_verify`. `xbox_until` essayé les 01 et 02/01/2027 sur une vraie console avec Driver.
-**Pas encore essayé sur console** : `xbox_verify` (l'ordre `verify` d'un scénario l'a été).
+La version 4.1.0 ajoute `xbox_until` et `xbox_verify`. `xbox_until` essayé les 01 et 02/01/2027 sur une vraie console avec Driver,
+`xbox_verify` le 02/01 : un oui et un non, justes tous les deux.
 
 La version 4.2.0 enregistre une séance en scénario. Essayée le 01/01/2027 sur une vraie console avec Driver : une séance a été
-enregistrée (`xbox_close` a donné le fichier) et ce fichier a été rejoué. **Pas encore essayé sur console** : un appui qui ferme
-le jeu pendant une séance (`press_last` dans un scénario l'a été) ; les autres cas (ordre refusé, séance reprise, silence, plantage) n'ont été essayés qu'avec la fausse console.
+enregistrée (`xbox_close` a donné le fichier) et ce fichier a été rejoué. Le 02/01, un appui qui a fermé le jeu a été noté
+`press_last` : l'outil dit d'abord que le jeu ne répond plus, puis `xbox_status` ou `xbox_close` le voit fermé. Ce fichier n'a pas été rejoué. Les autres cas (ordre refusé, séance reprise, silence, plantage) n'ont été essayés qu'avec la fausse console.
 
 La version 4.3.0 ajoute au rapport le programme, le scénario et les durées. Essayée les 01 et 02/01/2027 sur
 une vraie console avec Driver, en séance et en scénario.
