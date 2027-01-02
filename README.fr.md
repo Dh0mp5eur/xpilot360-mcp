@@ -214,29 +214,31 @@ Version 4.0.0 essayée le 31/12/2026 sur une console (Jasper, noyau 17559) avec 
 `xbox_status`, `xbox_upload` (le programme seul), un scénario entier, une séance (lancement, appuis, capture, mesure, fermeture)
 et `xbox_log` avec une recherche, après la fermeture. Retour au tableau de bord Omni360, aucun plantage.
 
-Pas encore essayé sur console : l'envoi des données d'un jeu (`data` dans le `.toml`), `xbox_log` pendant que le jeu tourne, le
-programme PC lancé à la main, Aurora comme point de départ, l'effet des gâchettes en jeu, et l'arrêt sur silence pendant un essai
-(vu seulement avec une console injoignable avant le lancement).
+Pas encore essayé sur console : l'envoi des données d'un jeu (`data` dans le `.toml`), `xbox_log` pendant que le jeu tourne,
+Aurora comme point de départ, et l'arrêt sur silence pendant un essai (vu seulement avec une console injoignable avant le lancement).
+Essayés le 02/01/2027 avec Driver : le programme PC lancé à la main (`run`), et les gâchettes en jeu (la voiture accélère, puis freine).
 
-La version 4.1.0 ajoute `xbox_until` et `xbox_verify` : essayés seulement avec la fausse console, **pas sur la vraie console**.
+La version 4.1.0 ajoute `xbox_until` et `xbox_verify`. `xbox_until` essayé les 01 et 02/01/2027 sur une vraie console avec Driver.
+**Pas encore essayé sur console** : `xbox_verify` (l'ordre `verify` d'un scénario l'a été).
 
 La version 4.2.0 enregistre une séance en scénario. Essayée le 01/01/2027 sur une vraie console avec Driver : une séance a été
 enregistrée (`xbox_close` a donné le fichier) et ce fichier a été rejoué. **Pas encore essayé sur console** : un appui qui ferme
-le jeu (`press_last`) ; les autres cas (ordre refusé, séance reprise, silence, plantage) n'ont été essayés qu'avec la fausse console.
+le jeu pendant une séance (`press_last` dans un scénario l'a été) ; les autres cas (ordre refusé, séance reprise, silence, plantage) n'ont été essayés qu'avec la fausse console.
 
-La version 4.3.0 ajoute au rapport le programme, le scénario et les durées : essayée seulement avec la fausse console, **pas sur
-la vraie console**.
+La version 4.3.0 ajoute au rapport le programme, le scénario et les durées. Essayée les 01 et 02/01/2027 sur
+une vraie console avec Driver, en séance et en scénario.
 
 La version 4.4.0 ajoute la manette 2. Essayée le 01/01/2027 sur une vraie console avec Driver et deux vraies manettes allumées : les
 manettes 2, 1 et 2, tour à tour, ont déplacé le menu, aucune n'a été vue débranchée, et la séance enregistrée a été rejouée avec les mêmes images.
-**Pas encore essayé sur console** : sans vraie manette, un jeu qui ne lit pas la manette 2, `press_last pad2`, une partie à deux.
+**Pas encore essayé sur console** : sans vraie manette, un jeu qui ne lit pas la manette 2, une partie à deux.
+`press_last pad2` essayé le 02/01/2027 : la manette 2 a fermé le jeu depuis son menu.
 
 La version 4.5.0 ajoute le temps de chaque image. Essayée les 01 et 02/01/2027 sur une vraie console avec Driver : au menu, en conduite
 (60 s), pendant un chargement (75 s) et pendant 10 minutes. **Pas encore essayé sur console** : un jeu figé à la fin de la mesure. `game/` a changé : **reconstruire le jeu d'essai** pour avoir ces temps.
 
 La version 4.6.0 ajoute les appuis pendant une mesure. Essayée le 02/01/2027 sur une vraie console avec Driver : une ville choisie avec
-`buttons`, son chargement (environ 4 s) vu dès le début d'une mesure de 20 s. **Pas encore essayé sur console** : `pad`, l'ordre dans un
-scénario, des appuis pas finis ou pas lus à la fin. `game/` n'a pas changé : rien à reconstruire. `xbox_measure` n'est plus déclaré en lecture seule : un assistant peut demander avant de l'utiliser.
+`buttons`, son chargement (environ 4 s) vu dès le début d'une mesure de 20 s ; puis dans un scénario, avec `pad2`, et avec des appuis pas finis à la fin.
+**Pas encore essayé sur console** : des appuis pas lus du tout. `game/` n'a pas changé : rien à reconstruire. `xbox_measure` n'est plus déclaré en lecture seule : un assistant peut demander avant de l'utiliser.
 
 La version 4.7.0 ajoute la mémoire. Essayée le 02/01/2027 sur une vraie console avec Driver : 30 s au menu, 60 s de conduite, trois
 chargements de suite de la même ville, 60 s sans bouger ; une lecture a coûté au jeu 0,04 ms au plus. **Pas encore essayé sur console** : une vraie

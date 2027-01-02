@@ -229,29 +229,31 @@ Version 4.0.0 tried on 31 December 2026 on one console (Jasper, kernel 17559) wi
 `xbox_status`, `xbox_upload` (the program only), a whole scenario, a session (launch, presses, capture, measurement, closing)
 and `xbox_log` with a search, after closing. Back to the Omni360 dashboard, no crash.
 
-Not yet tried on a console: sending a game's data (`data` in the `.toml`), `xbox_log` while the game is running, the PC program
-run by hand, Aurora as the starting point, the effect of the triggers in game, and the stop on silence during a test (only seen
-with a console that was unreachable before the launch).
+Not yet tried on a console: sending a game's data (`data` in the `.toml`), `xbox_log` while the game is running, Aurora as
+the starting point, and the stop on silence during a test (only seen with a console that was unreachable before the launch). Tried on
+2 January 2027 with Driver: the PC program run by hand (`run`), and the triggers in game (the car speeds up, then brakes).
 
-Version 4.1.0 adds `xbox_until` and `xbox_verify`: tested only against the fake console, **not tried on a real console**.
+Version 4.1.0 adds `xbox_until` and `xbox_verify`. `xbox_until` tried on 1 and 2 January 2027 on a real console with Driver.
+**Not yet tried on a console**: `xbox_verify` (the `verify` order of a scenario was).
 
 Version 4.2.0 records a session as a scenario. Tried on 1 January 2027 on a real console with Driver: a session was recorded
 (`xbox_close` gave the file) and that file was replayed. **Not yet tried on a console**: a press that closes the game
-(`press_last`); the other cases (refused order, resumed session, silence, crash) were only tested against the fake console.
+during a session (`press_last` in a scenario was); the other cases (refused order, resumed session, silence, crash) were only tested against the fake console.
 
-Version 4.3.0 adds the program, the scenario and the durations to the report: tested only against the fake console, **not tried
-on a real console**.
+Version 4.3.0 adds the program, the scenario and the durations to the report. Tried on 1 and 2 January 2027 on a
+real console with Driver, sessions and scenarios.
 
 Version 4.4.0 adds controller 2. Tried on 1 January 2027 on a real console with Driver and two real controllers on: controllers 2, 1
 and 2 in turn moved through the menu, neither was seen unplugged, and the recorded session replayed with the same pictures.
-**Not yet tried on a console**: without a real controller, a game that does not read controller 2, `press_last pad2`, a two-player game.
+**Not yet tried on a console**: without a real controller, a game that does not read controller 2, a two-player game.
+`press_last pad2` tried on 2 January 2027: controller 2 closed the game from its menu.
 
 Version 4.5.0 adds the frame times. Tried on 1 and 2 January 2027 on a real console with Driver: in the menu, while driving (60 s),
 across a loading (75 s) and for 10 minutes. **Not yet tried on a console**: a game frozen at the end of the measure. `game/` has changed: **rebuild the test build** to get them.
 
 Version 4.6.0 adds presses during a measure. Tried on 2 January 2027 on a real console with Driver: a city chosen with `buttons`, its
-loading (about 4 s) seen from the start of a 20 s measure. **Not yet tried on a console**: `pad`, the order in a scenario, presses not over
-or not read at the end. `game/` has not changed: no need to rebuild. `xbox_measure` is no longer declared read-only: an assistant may ask before using it.
+loading (about 4 s) seen from the start of a 20 s measure; then in a scenario, with `pad2`, and with presses not over at the end.
+**Not yet tried on a console**: presses not read at all. `game/` has not changed: no need to rebuild. `xbox_measure` is no longer declared read-only: an assistant may ask before using it.
 
 Version 4.7.0 adds the memory. Tried on 2 January 2027 on a real console with Driver: 30 s in the menu, 60 s of driving, three loadings of the
 same city in a row, 60 s without moving; a look cost the game 0.04 ms at most. **Not yet tried on a console**: a real leak, a measure of several
